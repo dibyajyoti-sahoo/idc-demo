@@ -1,0 +1,34 @@
+services:
+  agent:
+    build: .
+    container_name: idc_poc_agent
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://idc:idc_poc_pass@idc_poc_db:5432/idc_poc}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in .env}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o}
+      EMBED_MODEL: ${EMBED_MODEL:-text-embedding-3-small}
+      # LangSmith observability: tracing, metrics, evaluations (smith.langchain.com)
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-idc-poc-agent}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+      # Langfuse (self-hosted, docker: ../monitoring) — traces, metrics, evals
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-idc-poc}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-idc-poc}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://idc_langfuse:3000}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-http://idc_langfuse:3000}
+      LANGFUSE_ENABLED: ${LANGFUSE_ENABLED:-true}
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./app:/code/app
+      - ./skills:/code/skills
+      - ./AGENTS.md:/code/AGENTS.md
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+    networks:
+      - idc_net
+
+networks:
+  idc_net:
+    external: true
+    name: idc_net

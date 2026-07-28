@@ -1,0 +1,139 @@
+# Langfuse v3 self-hosted (official stack: web + worker + postgres + clickhouse + redis + minio)
+# UI: http://localhost:3001   login: admin@idcpoc.com / idc-poc-admin
+
+services:
+  langfuse-web:
+    image: langfuse/langfuse:3
+    container_name: idc_langfuse
+    depends_on:
+      langfuse-db: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+      minio: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    ports:
+      - "3001:3000"
+    environment: &langfuse_env
+      DATABASE_URL: postgresql://langfuse:langfuse_pass@langfuse-db:5432/langfuse
+      SALT: "idc-poc-salt-change-me"
+      ENCRYPTION_KEY: "b0e63dbef18d9608b7514a09fbfa0cbb8bc0917f7b28d0912fbfe4a978c31eb1"
+      TELEMETRY_ENABLED: "false"
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: "idc-poc-nextauth-secret-change-me"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: redis_pass
+      # headless init: org, project, API keys and admin user are created automatically
+      LANGFUSE_INIT_ORG_ID: idc
+      LANGFUSE_INIT_ORG_NAME: IDC
+      LANGFUSE_INIT_PROJECT_ID: idc-poc
+      LANGFUSE_INIT_PROJECT_NAME: IDC POC Agent
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-idc-poc
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-idc-poc
+      LANGFUSE_INIT_USER_EMAIL: admin@idcpoc.com
+      LANGFUSE_INIT_USER_NAME: Admin
+      LANGFUSE_INIT_USER_PASSWORD: idc-poc-admin
+    networks: [idc_net]
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:3
+    container_name: idc_langfuse_worker
+    depends_on:
+      langfuse-db: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+      minio: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment: *langfuse_env
+    networks: [idc_net]
+
+  langfuse-db:
+    image: postgres:16-alpine
+    container_name: langfuse_db
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse_pass
+      POSTGRES_DB: langfuse
+    volumes:
+      - langfuse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [idc_net]
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3
+    container_name: langfuse_clickhouse
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - clickhouse_logs:/var/log/clickhouse-server
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "localhost:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [idc_net]
+
+  minio:
+    image: minio/minio
+    container_name: langfuse_minio
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server /data --console-address ":9001"'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [idc_net]
+
+  redis:
+    image: redis:7
+    container_name: langfuse_redis
+    command: --requirepass redis_pass
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "redis_pass", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [idc_net]
+
+volumes:
+  langfuse_pgdata:
+  clickhouse_data:
+  clickhouse_logs:
+  minio_data:
+
+networks:
+  idc_net:
+    external: true
+    name: idc_net

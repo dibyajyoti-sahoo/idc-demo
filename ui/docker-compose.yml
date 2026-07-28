@@ -1,0 +1,13 @@
+services:
+  ui:
+    build: .
+    container_name: idc_poc_ui
+    ports:
+      - "3000:80"
+    networks:
+      - idc_net
+
+networks:
+  idc_net:
+    external: true
+    name: idc_net

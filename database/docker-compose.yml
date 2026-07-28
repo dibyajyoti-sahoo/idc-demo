@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: idc_poc_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-idc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-idc_poc_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-idc_poc}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/01_init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-idc} -d ${POSTGRES_DB:-idc_poc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - idc_net
+
+  api:
+    build: .
+    container_name: idc_poc_api
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-idc}:${POSTGRES_PASSWORD:-idc_poc_pass}@postgres:5432/${POSTGRES_DB:-idc_poc}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./app:/code/app
+      - ./seed:/code/seed
+    networks:
+      - idc_net
+
+volumes:
+  pgdata:
+
+networks:
+  idc_net:
+    name: idc_net

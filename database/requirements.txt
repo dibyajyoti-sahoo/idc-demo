@@ -1,0 +1,11 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+pgvector>=0.3
+pydantic>=2.8
+pydantic-settings>=2.4
+faker>=26.0
+python-dotenv>=1.0
+openai>=1.40
+email-validator>=2.0

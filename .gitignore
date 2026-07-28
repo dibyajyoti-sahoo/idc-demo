@@ -1,0 +1,31 @@
+# NOTE: .env files are intentionally COMMITTED in this demo repo (see README).
+# Do not add .env here unless you also rotate the keys inside them.
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.jbeval/
+
+# runtime artefacts
+*.log
+*.pid
+node_modules/
+dist/
+build/
+
+# secrets — keep local
+.env
+*/.env
+.env.example
