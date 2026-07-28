@@ -63,7 +63,8 @@ if [ "$FAILED" = "0" ]; then
 else
   echo "⚠️  Some services did not start (see above). URLs for what is running:"
 fi
-echo "   UI        → http://localhost:3000"
-echo "   API docs  → http://localhost:8000/docs"
-echo "   Agent     → http://localhost:8001/docs"
-echo "   Langfuse  → http://localhost:3001"
+echo "   UI        → http://localhost:3000            (public via tunnel)"
+echo "   Langfuse  → http://localhost:3001            (public via tunnel)"
+echo "   API docs  → http://localhost:18000/docs      (loopback only)"
+echo "   Agent     → http://localhost:18001/docs      (loopback only)"
+echo "   Postgres  → psql -h 127.0.0.1 -p 15432 -U idc idc_poc"
