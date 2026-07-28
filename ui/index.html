@@ -328,8 +328,11 @@ dl.kv dt{color:var(--text-3);font-size:12px}
    ======================================================================= */
 const $  = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const API   = location.port === '3000' ? '/api'   : 'http://localhost:8000';
-const AGENT = location.port === '3000' ? '/agent' : 'http://localhost:8001';
+// Served by nginx (docker :3000, or any domain behind a proxy/tunnel) → same-origin
+// proxy paths. Only when the page is opened straight off the API port do we go direct.
+const DIRECT = location.port === '8000' || location.port === '8001';
+const API   = DIRECT ? 'http://localhost:8000' : '/api';
+const AGENT = DIRECT ? 'http://localhost:8001' : '/agent';
 const content = $('#content');
 
 const S = {           // app state
