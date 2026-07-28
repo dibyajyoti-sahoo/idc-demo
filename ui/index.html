@@ -388,11 +388,13 @@ async function api(path, opts={}){
   if(token()) headers.Authorization = 'Bearer ' + token();
   const r = await fetch(API + path, {...opts, headers});
   if(r.status === 401){ endSession('Your session expired. Please sign in again.'); throw new Error('unauthorized'); }
+  const raw = await r.text();
+  let data; try{ data = raw ? JSON.parse(raw) : null; }catch(_){ data = null; }
   if(!r.ok){
-    const e = await r.json().catch(()=>({detail:r.statusText}));
-    throw new Error(typeof e.detail === 'string' ? e.detail : JSON.stringify(e.detail));
+    if(!data) throw new Error(`${r.status} ${r.statusText}${raw ? ' — ' + raw.slice(0,120) : ''}`);
+    throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
   }
-  return r.json();
+  return data;
 }
 const initials = n => (n||'?').split(/[\s.@]+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 
@@ -564,8 +566,12 @@ function showAuth(mode='login', notice=''){
         ? {username:$('#a-user').value.trim(), password:$('#a-pass').value, email:$('#a-email').value||null}
         : {username:$('#a-user').value.trim(), password:$('#a-pass').value};
       const r = await fetch(`${API}/auth/${mode}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      const d = await r.json();
-      if(!r.ok) throw new Error(typeof d.detail==='string'?d.detail:'failed');
+      const raw = await r.text();
+      let d; try{ d = JSON.parse(raw); }catch(_){ d = null; }
+      if(!r.ok || !d){
+        if(r.status >= 500) throw new Error('Server error — the database may not be migrated yet. Run: docker compose exec api python -m seed.migrate_v2');
+        throw new Error(d && typeof d.detail==='string' ? d.detail : (raw.slice(0,120) || 'request failed'));
+      }
       localStorage.setItem('idc_token', d.token); localStorage.setItem('idc_user', d.username);
       if(d.idle_timeout_min){ IDLE_MIN = d.idle_timeout_min; localStorage.setItem('idc_idle_min', IDLE_MIN); }
       el.remove();

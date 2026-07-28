@@ -1,0 +1,163 @@
+#!/bin/bash
+# IDC-POC — start the full stack (database → agent → ui → monitoring)
+# Usage: ./start.sh            normal start
+#        ./start.sh --build    rebuild images first (after requirements/UI changes)
+#
+# Env overrides:
+#   ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_EMAIL   super admin account
+#   SKIP_SEED=1     don't load demo data
+#   SKIP_EMBED=1    don't generate embeddings
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+BUILD=""
+[ "$1" = "--build" ] && BUILD="--build"
+FAILED=0
+
+ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@idc.in}"
+
+# docker running?
+if ! docker info >/dev/null 2>&1; then
+  echo "❌ Docker is not running. Start Docker and try again."
+  exit 1
+fi
+
+# The database compose file owns the idc_net network — it is created there.
+# If a stray network exists that compose did not create, drop it so compose can own it.
+if docker network inspect idc_net >/dev/null 2>&1; then
+  if [ -z "$(docker network inspect idc_net -f '{{index .Labels "com.docker.compose.network"}}')" ]; then
+    echo "▶ removing stray idc_net network (not created by compose)..."
+    docker network rm idc_net >/dev/null 2>&1 || \
+      echo "  ⚠️  could not remove idc_net — run ./stop.sh first, then retry"
+  fi
+fi
+
+start_service () {
+  local name="$1" dir="$2"
+  echo ""
+  echo "▶ starting $name..."
+  if [ ! -f "$ROOT/$dir/docker-compose.yml" ]; then
+    echo "  ⚠️  skipped — $dir/docker-compose.yml not found"
+    return
+  fi
+  if (cd "$ROOT/$dir" && docker compose up -d --remove-orphans $BUILD); then
+    echo "  ✅ $name up"
+  else
+    echo "  ❌ $name FAILED (see error above)"
+    FAILED=1
+  fi
+}
+
+start_service "database (postgres + api)" database
+
+# ============================================================================
+#  Database setup — migrations, demo data, embeddings, super admin
+#  All steps are idempotent: safe to run on every start.
+# ============================================================================
+echo ""
+echo "▶ waiting for the API to connect to Postgres..."
+for i in $(seq 1 30); do
+  docker exec idc_poc_api python -c "from app.db import engine; engine.connect().close()" \
+    >/dev/null 2>&1 && break
+  sleep 2
+done
+
+echo ""
+echo "▶ [1/5] migrations"
+docker exec idc_poc_api python -m seed.migrate_v2 || FAILED=1
+
+echo ""
+echo "▶ [2/5] roles (9 predefined)"
+docker exec idc_poc_api python -c "
+from app.db import SessionLocal
+from app import permissions as P
+db = SessionLocal()
+print('  roles available:', P.seed_roles(db)); db.close()" || FAILED=1
+
+echo ""
+echo "▶ [3/5] demo data"
+EMPLOYEES=$(docker exec idc_poc_db psql -U "${POSTGRES_USER:-idc}" -d "${POSTGRES_DB:-idc_poc}" \
+            -tAc "SELECT count(*) FROM employee" 2>/dev/null || echo 0)
+if [ "${SKIP_SEED:-0}" = "1" ]; then
+  echo "  skipped (SKIP_SEED=1)"
+elif [ "${EMPLOYEES:-0}" -gt 0 ]; then
+  echo "  already present ($EMPLOYEES employees) — skipped"
+else
+  docker exec idc_poc_api python -m seed.seed_data || FAILED=1
+fi
+
+echo ""
+echo "▶ [4/5] super admin"
+docker exec idc_poc_api python -c "
+from sqlalchemy import text
+from app.db import SessionLocal
+from app.auth import hash_password
+u, p, e = '${ADMIN_USERNAME}', '${ADMIN_PASSWORD}', '${ADMIN_EMAIL}'
+db = SessionLocal()
+rid = db.execute(text(\"SELECT role_id FROM role WHERE name='Super Admin'\")).scalar()
+uid = db.execute(text('SELECT user_id FROM app_user WHERE lower(username)=lower(:u)'), {'u': u}).scalar()
+if uid:
+    db.execute(text(\"UPDATE app_user SET role='Super Admin', role_id=:r, active=TRUE WHERE user_id=:i\"),
+               {'r': rid, 'i': uid})
+    print(f'  {u} already exists — Super Admin role confirmed')
+else:
+    db.execute(text('''INSERT INTO app_user (username, email, full_name, password_hash, role, role_id,
+                                             must_change_password)
+                       VALUES (:u,:e,'Administrator',:p,'Super Admin',:r,FALSE)'''),
+               {'u': u, 'e': e, 'p': hash_password(p), 'r': rid})
+    print(f'  created {u} / {p}  ({e})')
+db.commit(); db.close()" || FAILED=1
+
+echo ""
+echo "▶ [5/5] embeddings (AI estimates & knowledge search)"
+PENDING=$(docker exec idc_poc_db psql -U "${POSTGRES_USER:-idc}" -d "${POSTGRES_DB:-idc_poc}" \
+          -tAc "SELECT count(*) FROM task WHERE embedding IS NULL AND delete_status=FALSE" 2>/dev/null || echo 0)
+if [ "${SKIP_EMBED:-0}" = "1" ]; then
+  echo "  skipped (SKIP_EMBED=1)"
+elif [ "${PENDING:-0}" -eq 0 ]; then
+  echo "  already generated — skipped"
+else
+  echo "  embedding $PENDING task(s) — this can take a minute..."
+  if docker exec idc_poc_api python -m seed.embed_data; then
+    echo "  ✅ embeddings ready"
+  else
+    echo "  ⚠️  needs OPENAI_API_KEY in database/.env — run later:"
+    echo "     docker exec idc_poc_api python -m seed.embed_data"
+  fi
+fi
+
+echo ""
+echo "▶ data summary"
+docker exec idc_poc_api python -m seed.summary 2>/dev/null | head -22
+
+start_service "agent"                     agent
+start_service "ui"                        ui
+start_service "monitoring (langfuse)"     monitoring
+
+echo ""
+echo "──────────────── containers ────────────────"
+docker ps --format "table {{.Names}}\t{{.Status}}" | grep -E "NAMES|idc|langfuse"
+
+echo ""
+for c in idc_poc_db idc_poc_api idc_poc_agent idc_poc_ui langfuse_db idc_langfuse; do
+  if [ -z "$(docker ps -q -f name=^${c}$)" ]; then
+    echo "  ❌ $c is NOT running   → docker logs $c --tail 30"
+    FAILED=1
+  fi
+done
+
+echo ""
+if [ "$FAILED" = "0" ]; then
+  echo "✅ All services up:"
+else
+  echo "⚠️  Some steps failed (see above). URLs for what is running:"
+fi
+echo "   UI        → http://localhost:3000            (public via tunnel)"
+echo "   Langfuse  → http://localhost:3001            (public via tunnel)"
+echo "   API docs  → http://localhost:18000/docs      (loopback only)"
+echo "   Agent     → http://localhost:18001/docs      (loopback only)"
+echo "   Postgres  → psql -h 127.0.0.1 -p 15432 -U idc idc_poc"
+echo ""
+echo "🔑 Sign in as:  ${ADMIN_USERNAME} / ${ADMIN_PASSWORD}   (Super Admin)"
+echo "   Change this password after first login."
