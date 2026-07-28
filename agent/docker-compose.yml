@@ -18,8 +18,9 @@ services:
       LANGFUSE_HOST: ${LANGFUSE_HOST:-http://idc_langfuse:3000}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-http://idc_langfuse:3000}
       LANGFUSE_ENABLED: ${LANGFUSE_ENABLED:-true}
+    # reached by the UI through nginx (/agent/) — host port is only for direct /docs access
     ports:
-      - "8001:8001"
+      - "127.0.0.1:18001:8001"
     volumes:
       - ./app:/code/app
       - ./skills:/code/skills

@@ -6,8 +6,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-idc}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-idc_poc_pass}
       POSTGRES_DB: ${POSTGRES_DB:-idc_poc}
+    # loopback-only + non-default port so it never clashes with a host Postgres
     ports:
-      - "5432:5432"
+      - "127.0.0.1:15432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./sql/init.sql:/docker-entrypoint-initdb.d/01_init.sql
@@ -25,8 +26,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-idc}:${POSTGRES_PASSWORD:-idc_poc_pass}@postgres:5432/${POSTGRES_DB:-idc_poc}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    # reached by the UI through nginx (/api/) — host port is only for direct /docs access
     ports:
-      - "8000:8000"
+      - "127.0.0.1:18000:8000"
     depends_on:
       postgres:
         condition: service_healthy
