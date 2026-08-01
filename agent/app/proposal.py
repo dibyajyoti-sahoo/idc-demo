@@ -124,10 +124,12 @@ def _llm(temp: float = 0.25):
 
 
 # ============================== enrichment ==============================
-def _enrich(plan: ProposedPlan, staff: bool = True) -> dict:
+def _enrich(plan: ProposedPlan, staff: bool = True, start_override: str | None = None,
+            preferred_pm_id: int | None = None) -> dict:
     """Add estimates (from history) + staffing recommendations + dates.
     Read-only: nothing is written to the database."""
-    start = date.today()
+    from . import intake
+    start = intake._parse(start_override) or date.today()
     end = start + timedelta(weeks=plan.duration_weeks)
     tasks_out, total_days, grounded, staffed = [], 0.0, 0, 0
 
@@ -189,6 +191,7 @@ def _enrich(plan: ProposedPlan, staff: bool = True) -> dict:
         "out_of_scope": plan.out_of_scope,
         "timeline": {"start_date": str(start), "end_date": str(end),
                      "weeks": plan.duration_weeks},
+        "preferred_pm_id": preferred_pm_id,
         "totals": {"tasks": len(tasks_out), "person_days": round(total_days, 1),
                    "grounded_estimates": grounded, "staffed_tasks": staffed,
                    "people_involved": len(people)},
@@ -197,15 +200,71 @@ def _enrich(plan: ProposedPlan, staff: bool = True) -> dict:
 
 # ============================== operations ==============================
 def create(prompt: str, client_name: str | None = None, username: str = "system",
-           auto_staff: bool = True) -> dict:
-    """Draft a proposal. Writes ONLY to project_proposal — no project/tasks created."""
+           auto_staff: bool = True, answers: dict | None = None,
+           document_ids: list[int] | None = None, preferred_pm_id: int | None = None,
+           start_date: str | None = None, end_date: str | None = None,
+           release_date: str | None = None, sprint_days: int = 14) -> dict:
+    """Draft a proposal. Writes ONLY to project_proposal — no project/tasks created.
+
+    Uses the intake answers, uploaded PRD/BRD/SRS text and the requested dates."""
     ensure_tables()
+    from . import documents, intake
+
+    # ---- build a full brief from prompt + intake answers + documents ----
+    parts = [prompt]
+    if answers:
+        parts.append("REQUIREMENTS GATHERED:\n"
+                     + "\n".join(f"- {k}: {v}" for k, v in answers.items() if v))
+    if start_date or end_date or release_date:
+        parts.append("DATES: " + ", ".join(filter(None, [
+            f"start {start_date}" if start_date else None,
+            f"end {end_date}" if end_date else None,
+            f"release {release_date}" if release_date else None,
+            f"sprint length {sprint_days} days"])))
+    doc_text = ""
+    if document_ids:
+        rows = q("""SELECT filename, doc_type, extracted_text FROM project_document
+                    WHERE document_id = ANY(%s)""", (document_ids,))
+        doc_text = "\n\n".join(f"===== {r['doc_type']}: {r['filename']} =====\n"
+                               + (r["extracted_text"] or "")[:12000] for r in rows)
+        if doc_text.strip():
+            parts.append("SUPPORTING DOCUMENTS — treat these as the authoritative "
+                         "requirements:\n" + doc_text[:20000])
+    brief = "\n\n".join(parts)
+
     plan = _llm().with_structured_output(ProposedPlan).invoke(
         [{"role": "system", "content": SYSTEM},
-         {"role": "user", "content": prompt}],
+         {"role": "user", "content": brief}],
         config={"run_name": "proposal-draft", "tags": ["proposal"],
                 "metadata": {"langfuse_user_id": username}})
-    data = _enrich(plan, staff=auto_staff)
+
+    if start_date or end_date:
+        try:
+            from datetime import date as _d
+            s = intake._parse(start_date) or _d.today()
+            e = intake._parse(end_date)
+            if e and e > s:
+                plan.duration_weeks = max(1, round((e - s).days / 7))
+        except Exception:
+            pass
+
+    data = _enrich(plan, staff=auto_staff, start_override=start_date,
+                   preferred_pm_id=preferred_pm_id)
+
+    # ---- timeline validation + PM + documents recorded on the proposal ----
+    data["timeline_check"] = intake.validate_timeline(
+        start_date or data["timeline"]["start_date"],
+        end_date or data["timeline"]["end_date"], release_date, sprint_days,
+        data["totals"]["person_days"], max(1, data["totals"]["people_involved"]))
+    data["intake_answers"] = answers or {}
+    data["documents"] = documents.listing(None, None) if False else [
+        {"document_id": r["document_id"], "filename": r["filename"], "doc_type": r["doc_type"]}
+        for r in (q("""SELECT document_id, filename, doc_type FROM project_document
+                       WHERE document_id = ANY(%s)""", (document_ids,)) if document_ids else [])]
+    if preferred_pm_id:
+        pm = q1("SELECT employee_id, name, designation FROM employee WHERE employee_id=%s",
+                (preferred_pm_id,))
+        data["project_manager"] = pm
 
     row = q("""INSERT INTO project_proposal (title, client_name, prompt, proposal, status,
                                              version, created_by)
@@ -436,11 +495,21 @@ def approve(proposal_id: int, username: str = "system") -> dict:
         client_id = row["client_id"] if row else q(
             "INSERT INTO client (name) VALUES (%s) RETURNING client_id", (p["client_name"],))[0]["client_id"]
 
+    pm_id = data.get("preferred_pm_id") or (data.get("project_manager") or {}).get("employee_id")
     project_id = q("""INSERT INTO project (project_name, client_id, description, priority,
-                                            status, start_date, end_date, created_by)
-                      VALUES (%s,%s,%s,%s,'Not Started',%s,%s,%s) RETURNING project_id""",
+                                            status, start_date, end_date, created_by,
+                                            project_manager_id)
+                      VALUES (%s,%s,%s,%s,'Not Started',%s,%s,%s,%s) RETURNING project_id""",
                    (data["project_name"], client_id, data["description"], data["priority"],
-                    tl["start_date"], tl["end_date"], username))[0]["project_id"]
+                    tl["start_date"], tl["end_date"], username, pm_id))[0]["project_id"]
+    # link uploaded documents to the created project
+    if data.get("documents"):
+        try:
+            q("""UPDATE project_document SET project_id=%s
+                 WHERE document_id = ANY(%s) RETURNING document_id""",
+              (project_id, [d["document_id"] for d in data["documents"]]))
+        except Exception:
+            pass
 
     ref_to_id, assigned, skipped = {}, [], []
     for t in data["tasks"]:

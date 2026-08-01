@@ -373,6 +373,59 @@ def list_proposals(status: str = "") -> str:
 
 
 @tool
+def check_requirements(brief: str, answers: str = "") -> str:
+    """FIRST STEP for any project-creation request. Checks whether the brief covers
+    objective, scope, features, timeline, technology, team, constraints and
+    dependencies. Returns ready_to_plan plus follow-up QUESTIONS WITH OPTIONS to ask.
+    Never propose a plan until this returns ready_to_plan = true.
+    `answers` is optional "topic: answer" lines already collected."""
+    from . import intake
+    from .debug_ctx import get_user
+    parsed = {}
+    for line in (answers or "").splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            parsed[k.strip().lower()] = v.strip()
+    return _j(intake.assess(brief, parsed or None, "", get_user()))
+
+
+@tool
+def check_timeline(start_date: str = "", end_date: str = "", release_date: str = "",
+                   estimated_person_days: float = 0, team_size: int = 0,
+                   sprint_days: int = 14) -> str:
+    """Validate dates BEFORE planning: end before start, release before completion,
+    weekends, booked leave in the window, and whether the work fits the calendar at
+    healthy utilisation. Returns issues, warnings and working-day maths."""
+    from . import intake
+    return _j(intake.validate_timeline(start_date or None, end_date or None,
+                                       release_date or None, sprint_days,
+                                       estimated_person_days, team_size))
+
+
+@tool
+def list_project_managers() -> str:
+    """People who can run a project (PM / Delivery Manager / Scrum Master / leads) with
+    their current load — use when asking the user to pick a preferred project manager."""
+    return _j(q("""SELECT e.employee_id, e.name, e.designation, e.department,
+                          e.experience_years, c.free_pct,
+                          (SELECT count(*) FROM project p WHERE p.project_manager_id=e.employee_id
+                             AND p.status='In Progress' AND p.delete_status=FALSE) AS active_projects
+                   FROM employee e LEFT JOIN employee_capacity c ON c.employee_id=e.employee_id
+                   WHERE e.status='Active' AND e.delete_status=FALSE
+                     AND (e.designation IN ('Project Manager','Product Manager','Delivery Manager',
+                                            'Scrum Master','Release Manager')
+                          OR e.designation ILIKE '%Manager%' OR e.designation ILIKE '%Lead%')
+                   ORDER BY c.free_pct DESC NULLS LAST LIMIT 25"""))
+
+
+@tool
+def list_documents(proposal_id: int = 0, project_id: int = 0) -> str:
+    """List uploaded supporting documents (PRD/BRD/SRS) and how much text was extracted."""
+    from . import documents
+    return _j(documents.listing(proposal_id or None, project_id or None))
+
+
+@tool
 def propose_tasks(project_id: int, requirements: str) -> str:
     """PROPOSE a task hierarchy for an EXISTING project — tasks, subtasks, checklists,
     acceptance criteria, dependencies, priorities, estimates and suggested timeline.
@@ -487,5 +540,6 @@ ALL_TOOLS = [workspace_overview, list_projects, list_project_tasks, generate_pro
              bulk_assign_tasks, bulk_update_tasks, log_research, recompute_velocity,
              propose_project, refine_proposal, approve_proposal, reject_proposal,
              hold_proposal, list_proposals, propose_tasks, split_task, add_task_dependency,
+             check_requirements, check_timeline, list_project_managers, list_documents,
              recommend_assignees_batch, analyze_risks, workspace_metrics,
              generate_project_summary, list_project_summaries]

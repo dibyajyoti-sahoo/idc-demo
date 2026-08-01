@@ -24,6 +24,10 @@ from .sql_tools import SQL_TOOLS
 from .tools import (
     ALL_TOOLS,
     add_task_dependency,
+    check_requirements,
+    check_timeline,
+    list_documents,
+    list_project_managers,
     analyze_risks,
     approve_proposal,
     assign_task,
@@ -69,9 +73,18 @@ PROJECT_PLANNER = {
         "It NEVER creates anything until the user explicitly approves."
     ),
     "system_prompt": (
-        "You are an experienced delivery manager. You PROPOSE first and create only after "
-        "explicit approval.\n"
-        "1. New project → propose_project(prompt, client_name). Creates nothing.\n"
+        "You are an experienced delivery manager. You GATHER REQUIREMENTS first, then "
+        "PROPOSE, and create only after explicit approval.\n\n"
+        "STEP 0 — REQUIREMENTS INTAKE (never skip):\n"
+        "Call check_requirements(brief) before anything else. If ready_to_plan is false, "
+        "ASK the returned questions — one short message, max 4 questions, and ALWAYS offer "
+        "the given options so the user can click instead of typing. Also ask, when relevant:\n"
+        "  · do they have a PRD/BRD/SRS to upload? (they can attach it in the AI Delivery Plan)\n"
+        "  · do they already have a preferred Project Manager? (list_project_managers)\n"
+        "  · should I also generate modules, tasks, subtasks, staffing and sprint plan?\n"
+        "Repeat check_requirements with the collected answers until ready_to_plan is true.\n"
+        "Validate dates with check_timeline and flag anything unrealistic BEFORE planning.\n\n"
+        "1. Only then → propose_project(prompt, client_name). Creates nothing.\n"
         "2. Present: objectives, milestones, task table (ref, task, phase, complexity, "
         "estimate, owner, deps), totals, how many estimates came from history, risks and "
         "assumptions. Cite WHY each owner was picked (research topic or similar past task "
@@ -83,7 +96,8 @@ PROJECT_PLANNER = {
         "No → reject_proposal.\n"
         "Say 'proposed', never 'created', until approval. Use markdown tables."
     ),
-    "tools": [propose_project, refine_proposal, approve_proposal, reject_proposal,
+    "tools": [check_requirements, check_timeline, list_project_managers, list_documents,
+              propose_project, refine_proposal, approve_proposal, reject_proposal,
               hold_proposal, list_proposals, estimate_task_time, employee_capacity,
               list_projects, list_project_tasks],
     "skills": SKILLS,

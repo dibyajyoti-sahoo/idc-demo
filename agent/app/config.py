@@ -7,13 +7,15 @@ EMBED_DIM = 768
 
 # Assignment engine weights & work-life balance constraints
 WEIGHTS = {
-    "skill_match": 0.30,
-    "free_capacity": 0.20,
-    "past_performance": 0.15,
-    "research_familiarity": 0.20,
-    "deadline_safety": 0.15,
+    "role_fit": 0.25,          # designation must match the kind of work
+    "skill_match": 0.25,
+    "free_capacity": 0.15,
+    "past_performance": 0.10,
+    "research_familiarity": 0.15,
+    "deadline_safety": 0.10,
     "burnout_penalty": 0.25,   # subtracted
 }
+MIN_ROLE_FIT = 0.3             # below this the designation is simply wrong for the task
 CAPACITY_CAP_PCT = 80          # never load anyone beyond 80%
 MIN_FREE_PCT = 20              # candidates must have at least this much free
 MAX_ACTIVE_PROJECTS = 2        # focus-time protection

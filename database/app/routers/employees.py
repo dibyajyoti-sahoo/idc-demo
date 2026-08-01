@@ -23,6 +23,25 @@ def list_employees(
     return crud.list_all(db, models.Employee, skip, limit, department=department, status=status)
 
 
+@router.get("/designations")
+def list_designations(db: Session = Depends(get_db)):
+    """Canonical designation catalog, grouped — used by dropdowns and the planner."""
+    from ..designations import DESIGNATIONS
+    rows = [dict(r) for r in db.execute(text(
+        """SELECT d.name, d.department, d.role_group,
+                  (SELECT count(*) FROM employee e
+                   WHERE e.designation = d.name AND e.delete_status = FALSE) AS employees
+           FROM designation d WHERE d.active ORDER BY d.role_group, d.name""")).mappings()] \
+        if db.execute(text("SELECT to_regclass('designation')")).scalar() else []
+    if not rows:      # table not synced yet → serve the in-code catalog
+        rows = [{"name": n, "department": m["dept"], "role_group": m["group"], "employees": 0}
+                for n, m in DESIGNATIONS.items()]
+    groups: dict[str, list] = {}
+    for r in rows:
+        groups.setdefault(r["role_group"] or "Other", []).append(r)
+    return {"count": len(rows), "groups": groups, "flat": rows}
+
+
 @router.get("/capacity", response_model=list[schemas.EmployeeCapacityOut])
 def employee_capacity(min_free_pct: int = 0, db: Session = Depends(get_db)):
     rows = db.execute(

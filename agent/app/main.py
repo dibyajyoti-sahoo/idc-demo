@@ -4,10 +4,10 @@ from contextlib import asynccontextmanager
 
 logging.basicConfig(level=logging.INFO)
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import assignment as engine
 from . import estimator, generator, webhooks
@@ -21,6 +21,8 @@ async def lifespan(app: FastAPI):
     memory.ensure_tables()          # chat threads + rolling summary + audit
     project_summary.ensure_tables()  # project-scoped AI thread + versioned summaries
     proposal.ensure_tables()         # proposal + revision history (approval workflow)
+    from . import documents
+    documents.ensure_tables()        # uploaded PRD/BRD/SRS text
     schema_catalog.sync_metadata()  # populate/refresh table_metadata (schemas + tags)
     # Async checkpointer → agent.ainvoke can run parallel tool calls / sub-agents
     async with AsyncPostgresSaver.from_conn_string(DATABASE_URL) as checkpointer:
@@ -133,28 +135,49 @@ def langfuse_handler():
         return None
 
 
-class Followups(BaseModel):
-    questions: list[str]
+class Replies(BaseModel):
+    mode: str = Field(default="followup",
+                      description="'answer' if the assistant asked the user a question, "
+                                  "otherwise 'followup'")
+    options: list[str] = Field(default_factory=list,
+                               description="3-6 short clickable replies (max 6 words each)")
+    multi: bool = Field(default=False, description="true if several options can apply")
 
 
 def suggest_followups(user_msg: str, reply: str) -> list[str]:
-    """Generate 3 short, clickable follow-up questions for the chat UI. Best-effort."""
+    """Backwards-compatible: just the option strings."""
+    return suggest_replies(user_msg, reply).get("options", [])
+
+
+def suggest_replies(user_msg: str, reply: str) -> dict:
+    """Clickable options for the chat UI.
+
+    If the assistant asked a question, return the ANSWERS to click
+    (Yes / No · Agile / Waterfall · Auto-assign / Manual …). Otherwise return
+    natural follow-up questions. Best-effort — never breaks the chat."""
     try:
         from langchain_openai import ChatOpenAI
 
         from .config import OPENAI_MODEL
-        llm = ChatOpenAI(model=OPENAI_MODEL, temperature=0.4, max_tokens=200)
-        out = llm.with_structured_output(Followups).invoke([
+        llm = ChatOpenAI(model=OPENAI_MODEL, temperature=0.3, max_tokens=250)
+        out = llm.with_structured_output(Replies).invoke([
             {"role": "system", "content":
-                "Suggest exactly 3 short follow-up questions (max 9 words each) the user "
-                "would likely ask next in a project-management assistant, based on the "
-                "conversation. Actionable and specific, no numbering."},
+                "You produce the buttons shown under an assistant reply in a project-"
+                "management app.\n"
+                "- If the assistant ASKED the user something, mode='answer' and options are "
+                "the possible ANSWERS the user would click (e.g. 'Yes, auto-assign', "
+                "'No, I'll assign manually', 'Agile', 'Waterfall', 'High priority', "
+                "'Use my own PM', 'Let AI pick a PM', 'Skip'). Keep them mutually exclusive "
+                "unless several genuinely apply (then multi=true).\n"
+                "- If the assistant did NOT ask anything, mode='followup' and options are 3 "
+                "short next questions the user would likely ask.\n"
+                "Max 6 words per option, no numbering, specific to this conversation."},
             {"role": "user", "content":
-                f"User asked: {user_msg}\n\nAssistant replied: {reply[:1500]}"},
+                f"User said: {user_msg}\n\nAssistant replied:\n{reply[:2000]}"},
         ])
-        return out.questions[:3]
+        return {"mode": out.mode, "options": out.options[:6], "multi": out.multi}
     except Exception:
-        return []
+        return {"mode": "followup", "options": [], "multi": False}
 
 
 @app.get("/health")
@@ -254,9 +277,11 @@ async def chat(body: ChatIn):
     memory.maybe_summarize(thread_id)
 
     # debug is always returned so the UI can show/hide it retroactively
+    replies = suggest_replies(body.message, reply)
     return {"thread_id": thread_id, "reply": reply,
             "tool_calls": tool_calls[-20:],
-            "followups": suggest_followups(body.message, reply),
+            "followups": replies["options"],
+            "reply_mode": replies["mode"], "reply_multi": replies["multi"],
             "debug": debug}
 
 
@@ -351,9 +376,11 @@ async def chat_stream(body: ChatIn):
             })
             memory.maybe_summarize(thread_id)
 
+            replies = suggest_replies(body.message, reply)
             emit({"type": "final", "thread_id": thread_id, "reply": reply,
                   "tool_calls": tool_calls[-20:],
-                  "followups": suggest_followups(body.message, reply),
+                  "followups": replies["options"],
+                  "reply_mode": replies["mode"], "reply_multi": replies["multi"],
                   "debug": debug})
         except Exception as e:
             logging.getLogger("chat-stream").exception("agent run failed")
@@ -383,6 +410,118 @@ class ProposalIn(BaseModel):
     client_name: str | None = None
     auto_staff: bool = True
     username: str = "system"
+    answers: dict | None = None           # intake answers
+    document_ids: list[int] | None = None  # uploaded PRD/BRD/SRS
+    preferred_pm_id: int | None = None     # chosen project manager
+    start_date: str | None = None
+    end_date: str | None = None
+    release_date: str | None = None
+    sprint_days: int = 14
+
+
+class IntakeIn(BaseModel):
+    brief: str
+    answers: dict | None = None
+    document_ids: list[int] | None = None
+    username: str = "system"
+
+
+class TimelineIn(BaseModel):
+    start_date: str | None = None
+    end_date: str | None = None
+    release_date: str | None = None
+    sprint_days: int = 14
+    estimated_person_days: float = 0
+    team_size: int = 0
+
+
+# ---------- requirement intake: ask before planning ----------
+@app.post("/intake/assess", tags=["Intake"])
+def intake_assess(body: IntakeIn):
+    """Is the brief complete enough to plan? If not, returns follow-up questions
+    with selectable options. NOTHING is generated here."""
+    from . import documents, intake
+    docs = ""
+    if body.document_ids:
+        from .db import q
+        rows = q("""SELECT filename, doc_type, extracted_text FROM project_document
+                    WHERE document_id = ANY(%s)""", (body.document_ids,))
+        docs = "\n\n".join(f"===== {r['doc_type']}: {r['filename']} =====\n"
+                           + (r["extracted_text"] or "")[:8000] for r in rows)
+    try:
+        return intake.assess(body.brief, body.answers, docs, body.username)
+    except Exception as e:
+        logging.getLogger("intake").exception("assessment failed")
+        raise HTTPException(500, f"intake failed: {e}")
+
+
+@app.post("/intake/timeline", tags=["Intake"])
+def intake_timeline(body: TimelineIn):
+    """Validate dates: unrealistic durations, conflicts, weekends, booked leave."""
+    from . import intake
+    return intake.validate_timeline(body.start_date, body.end_date, body.release_date,
+                                    body.sprint_days, body.estimated_person_days,
+                                    body.team_size)
+
+
+# ---------- supporting documents (PRD / BRD / SRS) ----------
+@app.post("/documents/upload", tags=["Documents"])
+async def upload_document(file: UploadFile = File(...), proposal_id: int = Form(0),
+                          project_id: int = Form(0), username: str = Form("system")):
+    """Upload a PRD/BRD/SRS/notes file; text is extracted and fed to the planner."""
+    from . import documents
+    data = await file.read()
+    if len(data) > 15 * 1024 * 1024:
+        raise HTTPException(413, "file too large (max 15 MB)")
+    return documents.save(file.filename or "document", data,
+                          proposal_id or None, project_id or None, username,
+                          file.content_type or "")
+
+
+@app.get("/documents", tags=["Documents"])
+def list_documents(proposal_id: int = 0, project_id: int = 0):
+    from . import documents
+    return documents.listing(proposal_id or None, project_id or None)
+
+
+@app.delete("/documents/{document_id}", tags=["Documents"])
+def delete_document(document_id: int):
+    from . import documents
+    return documents.delete(document_id)
+
+
+@app.get("/designations", tags=["Intake"])
+def designation_catalog():
+    """Canonical designations + how many people hold each (for PM/role pickers)."""
+    from .db import q
+    from .designations import DESIGNATIONS
+    counts = {r["designation"]: r["n"] for r in q(
+        """SELECT designation, count(*) n FROM employee
+           WHERE delete_status = FALSE AND status='Active' GROUP BY designation""")}
+    groups: dict[str, list] = {}
+    for name, meta in DESIGNATIONS.items():
+        groups.setdefault(meta["dept"], []).append(
+            {"name": name, "disciplines": meta["disc"], "employees": counts.get(name, 0)})
+    return {"count": len(DESIGNATIONS), "by_department": groups}
+
+
+@app.get("/project-managers", tags=["Intake"])
+def project_managers():
+    """People who can run a project, with their current load — for PM selection."""
+    from .db import q
+    return q("""SELECT e.employee_id, e.name, e.designation, e.department,
+                       e.experience_years, c.allocated_pct, c.free_pct,
+                       (SELECT count(*) FROM project p
+                        WHERE p.project_manager_id = e.employee_id
+                          AND p.status = 'In Progress' AND p.delete_status = FALSE) AS active_projects
+                FROM employee e
+                LEFT JOIN employee_capacity c ON c.employee_id = e.employee_id
+                WHERE e.status='Active' AND e.delete_status = FALSE
+                  AND (e.designation IN ('Project Manager','Product Manager','Delivery Manager',
+                                         'Scrum Master','Release Manager')
+                       OR e.designation ILIKE '%Manager%' OR e.designation ILIKE '%Lead%')
+                ORDER BY c.free_pct DESC NULLS LAST, e.experience_years DESC
+                LIMIT 60""")
 
 
 class RefineIn(BaseModel):
@@ -401,7 +540,10 @@ def propose(body: ProposalIn):
     """Draft a full delivery proposal. Creates NOTHING except the proposal itself."""
     from . import proposal
     try:
-        return proposal.create(body.prompt, body.client_name, body.username, body.auto_staff)
+        return proposal.create(body.prompt, body.client_name, body.username, body.auto_staff,
+                               body.answers, body.document_ids, body.preferred_pm_id,
+                               body.start_date, body.end_date, body.release_date,
+                               body.sprint_days)
     except Exception as e:
         logging.getLogger("proposal").exception("draft failed")
         raise HTTPException(500, f"proposal draft failed: {e}")

@@ -130,6 +130,18 @@ Last updated: 26 July 2026.
 | Deadline scan | `POST /notifications/scan` creates "due soon" alerts (≤2 days), de-duplicated per day |
 | Live signals | Overdue / due today / blocked counts shown in the bell alongside stored notifications |
 
+### 14. Requirement intake, documents & role-aware planning
+| Feature | Notes |
+|---|---|
+| **Requirement intake** | The AI checks the brief against 8 topics (objective, scope, features, timeline, technology, team, constraints, dependencies) and **asks before planning**. Returns targeted questions with **clickable options**; loops until `ready_to_plan` |
+| **Document upload** | PRD · BRD · SRS · notes — PDF/DOCX/TXT/MD/CSV/JSON. Text extracted (`pypdf`, `python-docx`), typed automatically, and treated as the authoritative requirements in planning |
+| **Preferred Project Manager** | Pick a PM (with their current load shown) or let the AI choose; stored on the created project |
+| **Timeline validation** | Start/end/release dates, sprint length → working days, weekend starts, booked leave in the window, demand vs capacity. Flags *unrealistic* (>25% over), *tight*, conflicts and missing dates **before** planning |
+| **Designation catalog** | 48 software-industry designations grouped by discipline; `/designations` endpoint; legacy titles auto-mapped; backfill script |
+| **Role-fit guardrail** | Tasks are classified into disciplines (qa, design, backend, ai, data, devops…) from text + required skills. `role_fit` is **0.25 of the score** and a **hard filter**: a designation mismatch excludes the candidate outright, so QA never gets design work |
+| **Objective-first chat** | The orchestrator names the intent, gathers requirements, asks about documents / PM / what to generate, and only then delegates |
+| **Clickable answers** | When the assistant asks a question, the UI shows the *answers* as buttons (Yes/No · Agile/Waterfall · Auto-assign/Manual · High/Medium/Low), with multi-select support — no typing |
+
 ---
 
 ## ⚠️ Partial

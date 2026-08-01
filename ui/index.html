@@ -1179,40 +1179,179 @@ async function projectDrawer(p){
 /* =======================================================================
    AI Delivery Plan — scope → estimates → timeline → staffing, in one run
    ======================================================================= */
-function aiPlanner(){
+let PLAN_DOCS = [];   // uploaded PRD/BRD/SRS for the current planning session
+
+async function aiPlanner(){
+  PLAN_DOCS = [];
+  let pms = [];
+  try{ pms = await (await fetch(`${AGENT}/project-managers`)).json(); }catch(e){}
+  const today = new Date().toISOString().slice(0,10);
+
   openModal(`
     <h2>✨ AI Delivery Plan</h2>
-    <div class="dim" style="font-size:12.5px;margin:-10px 0 18px">
-      Generates the scope, estimates each task from similar completed work, lays out the
-      timeline, and recommends the best-fit people within work-life guardrails.</div>
+    <div class="dim" style="font-size:12.5px;margin:-10px 0 16px">
+      Reads your requirement documents, checks the brief is complete, validates the
+      timeline, then proposes scope, estimates and staffing for your review.</div>
     <form id="apf">
       <div class="form-grid">
         <div class="field full"><label>What needs to be built? *</label>
-          <textarea name="prompt" required style="min-height:92px"
+          <textarea name="prompt" required style="min-height:88px"
             placeholder="e.g. An AI customer-support assistant with RAG over the client's docs. React front end, FastAPI backend, deploy on AWS."></textarea></div>
+
+        <div class="field full"><label>Requirement documents <span class="dim">(PRD · BRD · SRS · notes — PDF, DOCX, TXT, MD)</span></label>
+          <div id="drop" style="border:1.5px dashed var(--border);border-radius:12px;padding:14px;text-align:center;
+               cursor:pointer;transition:all 150ms;background:var(--surface-2)">
+            <div style="font-size:13px">📎 Drop files here or <b style="color:var(--primary)">browse</b></div>
+            <div class="dim" style="font-size:11px;margin-top:3px">The AI reads them as the authoritative requirements</div>
+            <input type="file" id="docs" multiple accept=".pdf,.docx,.txt,.md,.csv,.json" style="display:none">
+          </div>
+          <div id="doclist" class="wrap" style="margin-top:8px"></div></div>
+
         <div class="field"><label>Client</label><input class="inp" name="client_name" placeholder="Acme Corp"></div>
-        <div class="field"><label>Target duration (weeks)</label><input class="inp" name="weeks" type="number" value="8" min="1" max="52"></div>
+        <div class="field"><label>Preferred project manager</label>
+          <select class="inp" name="preferred_pm_id">
+            <option value="">Let AI choose the best fit</option>
+            ${pms.map(p=>`<option value="${p.employee_id}">${p.name} — ${p.designation}${p.free_pct!=null?` (${p.free_pct}% free)`:''}</option>`).join('')}
+          </select></div>
+
+        <div class="field"><label>Start date</label><input class="inp" name="start_date" type="date" value="${today}"></div>
+        <div class="field"><label>End date / deadline</label><input class="inp" name="end_date" type="date"></div>
+        <div class="field"><label>Release date <span class="dim">(optional)</span></label><input class="inp" name="release_date" type="date"></div>
+        <div class="field"><label>Sprint length (days)</label>
+          <select class="inp" name="sprint_days"><option value="7">1 week</option>
+            <option value="14" selected>2 weeks</option><option value="21">3 weeks</option>
+            <option value="30">1 month</option></select></div>
+
         <div class="field full"><label>Constraints / must-haves</label>
           <input class="inp" name="constraints" placeholder="e.g. must ship before the 15 Sep demo; reuse existing auth"></div>
         <div class="field full">
           <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;color:var(--text)">
             <input type="checkbox" name="auto_assign" checked style="width:16px;height:16px">
-            Recommend &amp; assign people automatically (respects the 80% cap, leave and focus limits)
+            Recommend &amp; assign people automatically (role fit + 80% cap + leave + focus limits)
           </label></div>
       </div>
       <div class="modal-foot">
         <button type="button" class="btn ghost" onclick="closeModal()">Cancel</button>
-        <button class="btn">Generate plan</button>
+        <button class="btn">Check requirements →</button>
       </div>
     </form>`);
+
+  // ---- document upload ----
+  const drop = $('#drop'), input = $('#docs');
+  drop.onclick = ()=> input.click();
+  drop.ondragover = e=>{ e.preventDefault(); drop.style.borderColor='var(--primary)'; drop.style.background='var(--primary-soft)'; };
+  drop.ondragleave = ()=>{ drop.style.borderColor='var(--border)'; drop.style.background='var(--surface-2)'; };
+  drop.ondrop = e=>{ e.preventDefault(); drop.ondragleave(); uploadDocs(e.dataTransfer.files); };
+  input.onchange = ()=> uploadDocs(input.files);
 
   $('#apf').onsubmit = async e=>{
     e.preventDefault();
     const d = fdata(e.target);
     const prompt = [d.prompt,
-      d.weeks ? `Target duration: ${d.weeks} weeks.` : '',
       d.constraints ? `Constraints: ${d.constraints}` : ''].filter(Boolean).join(' ');
     const autoAssign = !!d.auto_assign;
+    // requirement intake first — the AI asks before it plans
+    return runIntake(prompt, d, autoAssign);
+  };
+}
+
+async function uploadDocs(files){
+  const list = $('#doclist');
+  for(const f of files){
+    const chip = document.createElement('span');
+    chip.className = 'chip'; chip.textContent = `⏳ ${f.name}`;
+    list.appendChild(chip);
+    try{
+      const fd = new FormData();
+      fd.append('file', f); fd.append('username', user());
+      const r = await fetch(`${AGENT}/documents/upload`, {method:'POST', body: fd});
+      if(!r.ok) throw new Error('upload failed');
+      const doc = await r.json();
+      PLAN_DOCS.push(doc);
+      chip.className = 'chip ' + (doc.readable ? 'green' : 'amber');
+      chip.title = doc.note || `${doc.characters_extracted} characters extracted`;
+      chip.textContent = `${doc.readable?'✓':'⚠'} ${doc.doc_type}: ${f.name}`
+        + (doc.pages ? ` (${doc.pages}p)` : '');
+    }catch(err){
+      chip.className = 'chip red'; chip.textContent = `✕ ${f.name}`;
+    }
+  }
+}
+
+/* ---- requirement intake: the AI asks before planning ---- */
+async function runIntake(prompt, form, autoAssign, answers){
+  answers = answers || {};
+  openModal(`<h2>Checking the brief…</h2>
+    <div class="dim" style="font-size:12.5px;margin:-8px 0 16px">Reading your documents and working out what's still missing.</div>
+    <div class="sk" style="height:120px"></div>`);
+  let a;
+  try{
+    const r = await fetch(`${AGENT}/intake/assess`, {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({brief: prompt + (Object.keys(answers).length
+             ? '\n\n' + Object.entries(answers).map(([k,v])=>`${k}: ${v}`).join('\n') : ''),
+             answers, document_ids: PLAN_DOCS.map(d=>d.document_id), username: user()})});
+    if(!r.ok) throw new Error('intake failed');
+    a = await r.json();
+  }catch(e){ return generatePlan(prompt, form, autoAssign, answers); }   // never block on intake
+
+  if(a.ready_to_plan || !(a.questions||[]).length)
+    return generatePlan(prompt, form, autoAssign, answers);
+
+  // ask the missing questions — with clickable options
+  $('#modal').style.maxWidth = '680px';
+  openModal(`
+    <h2>A few details before I plan</h2>
+    <div class="dim" style="font-size:12.5px;margin:-8px 0 14px">${a.understood||''}</div>
+    <div class="spread" style="margin-bottom:12px">
+      <span class="chip ${a.completeness_pct>=70?'green':a.completeness_pct>=40?'amber':'red'}">
+        brief ${a.completeness_pct}% complete</span>
+      <span class="dim" style="font-size:11.5px">${(a.missing||[]).join(' · ')}</span></div>
+    <div style="max-height:52vh;overflow:auto">
+      ${a.questions.map((q,i)=>`
+        <div class="card card-pad" style="margin-bottom:10px" data-q="${q.id}">
+          <div style="font-size:13px;font-weight:600;margin-bottom:3px">${q.question}</div>
+          ${q.why?`<div class="dim" style="font-size:11px;margin-bottom:8px">${q.why}</div>`:''}
+          ${q.kind==='date'
+            ? `<input class="inp iq" type="date" data-q="${q.id}">`
+            : (q.options||[]).length
+              ? `<div class="wrap iq-opts" data-q="${q.id}" data-multi="${q.kind==='multi'}">
+                   ${q.options.map(o=>`<button type="button" class="chip" style="cursor:pointer;border:1px solid var(--border)">${o}</button>`).join('')}
+                 </div>
+                 <input class="inp iq" data-q="${q.id}" placeholder="…or type your own" style="margin-top:8px">`
+              : `<input class="inp iq" data-q="${q.id}" placeholder="Your answer">`}
+        </div>`).join('')}
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="generatePlanSkip()">Skip &amp; plan anyway</button>
+      <button class="btn" id="iq-go">Continue →</button>
+    </div>`);
+
+  // option chips fill the matching input
+  $$('.iq-opts').forEach(box=>{
+    const multi = box.dataset.multi === 'true';
+    box.onclick = e=>{
+      if(e.target.tagName !== 'BUTTON') return;
+      const inp = document.querySelector(`.iq[data-q="${box.dataset.q}"]`);
+      if(multi){
+        e.target.classList.toggle('violet');
+        inp.value = [...box.querySelectorAll('.violet')].map(b=>b.textContent).join(', ');
+      } else {
+        box.querySelectorAll('button').forEach(b=>b.classList.remove('violet'));
+        e.target.classList.add('violet');
+        inp.value = e.target.textContent;
+      }
+    };
+  });
+
+  window.generatePlanSkip = ()=> generatePlan(prompt, form, autoAssign, answers);
+  $('#iq-go').onclick = ()=>{
+    $$('.iq').forEach(i=>{ if(i.value.trim()) answers[i.dataset.q] = i.value.trim(); });
+    runIntake(prompt, form, autoAssign, answers);     // re-check with the new answers
+  };
+}
+
+async function generatePlan(prompt, form, autoAssign, answers){
+  const d = form;
 
     // progress view
     const steps = ['Drafting scope and tasks', 'Estimating from similar completed work',
@@ -1248,7 +1387,14 @@ function aiPlanner(){
     try{
       const r = await fetch(`${AGENT}/proposals`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({prompt, client_name: d.client_name || null,
-                              auto_staff: autoAssign, username: user()})});
+                              auto_staff: autoAssign, username: user(),
+                              answers: answers || {},
+                              document_ids: PLAN_DOCS.map(x=>x.document_id),
+                              preferred_pm_id: d.preferred_pm_id ? +d.preferred_pm_id : null,
+                              start_date: d.start_date || null,
+                              end_date: d.end_date || null,
+                              release_date: d.release_date || null,
+                              sprint_days: +d.sprint_days || 14})});
       if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || 'generation failed');
       const prop = await r.json();
       clearInterval(tick);
@@ -1261,7 +1407,6 @@ function aiPlanner(){
         <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Close</button>
           <button class="btn" onclick="aiPlanner()">Try again</button></div>`);
     }
-  };
 }
 
 /* =======================================================================
@@ -1439,6 +1584,23 @@ function renderProposal(prop){
         </div>
       </div>
 
+      ${(()=>{ const t = p.timeline_check || {}; const iss=(t.issues||[]), warn=(t.warnings||[]);
+        if(!iss.length && !warn.length && !(t.notes||[]).length) return '';
+        return `<div class="card card-pad" style="margin-bottom:14px;border-color:${iss.length?'var(--danger)':warn.length?'var(--warning)':'var(--border)'}">
+          <b style="font-size:12.5px">${iss.length?'⛔ Timeline problems':warn.length?'⚠️ Timeline is tight':'📅 Timeline check'}</b>
+          <div style="font-size:12px;line-height:1.65;margin-top:5px">
+            ${iss.map(x=>`<div style="color:var(--danger)">• ${x}</div>`).join('')}
+            ${warn.map(x=>`<div style="color:#B45309">• ${x}</div>`).join('')}
+            ${(t.notes||[]).map(x=>`<div class="dim">• ${x}</div>`).join('')}
+          </div></div>`; })()}
+
+      ${p.project_manager ? `<div class="row" style="gap:8px;margin-bottom:12px">
+        <span class="dim" style="font-size:11.5px">Project manager:</span>
+        <span class="chip violet">${p.project_manager.name} — ${p.project_manager.designation}</span></div>` : ''}
+      ${(p.documents||[]).length ? `<div class="wrap" style="margin-bottom:12px">
+        <span class="dim" style="font-size:11.5px">Requirements read from:</span>
+        ${p.documents.map(d=>`<span class="chip blue">📎 ${d.doc_type}: ${d.filename}</span>`).join('')}</div>` : ''}
+
       <div class="kpis" style="grid-template-columns:repeat(5,1fr);margin-bottom:14px">
         <div class="kpi"><div class="val">${t.tasks}</div><div class="lbl">Tasks</div></div>
         <div class="kpi"><div class="val">${t.person_days}</div><div class="lbl">Person-days</div></div>
@@ -1495,7 +1657,9 @@ function renderProposal(prop){
                 ? `<span class="chip green" title="Estimated from ${(x.estimate_references||[]).length} similar completed tasks:&#10;${(x.estimate_references||[]).map(q=>`• ${q.task_name} — estimated ${q.estimated_days}d, actually took ${q.actual_days}d (similarity ${q.similarity})`).join('&#10;')}">history</span>`
                 : '<span class="chip amber" title="No similar completed task found — fell back to the complexity default (Easy 2 / Medium 5 / Hard 10). Treat as low confidence.">default</span>'}</td>
             <td>${r.employee_id?`<div class="row" style="gap:6px"><div class="avatar sm">${initials(r.name)}</div>
-                  <div><div style="font-size:12px">${r.name}</div><div class="dim" style="font-size:10px">score ${r.score} · ${r.free_pct}% free</div></div></div>`
+                  <div><div style="font-size:12px">${r.name}</div>
+                    <div class="dim" style="font-size:10px">${r.designation||''}</div>
+                    <div class="dim" style="font-size:10px">score ${r.score} · ${r.free_pct}% free</div></div></div>`
                 : '<span class="chip red">unstaffed</span>'}</td>
             <td class="dim" style="font-size:10.5px;max-width:150px">${why}</td>
             <td class="dim" style="font-size:10.5px">${(x.depends_on||[]).join(', ')||'—'}</td></tr>`;}).join('')}
@@ -2945,10 +3109,34 @@ $('#ai-hist').onclick = async ()=>{
 function aiGreet(){
   aiBot(`Hi ${(S.me?.full_name||user()).split(' ')[0]} 👋 I'm your workspace copilot. I can:\n\n**Plan** — generate projects with tasks & estimates\n**Staff** — recommend assignees with capacity + work-life guardrails\n**Analyse** — answer any data question with SQL\n**Recall** — search research logs and past work\n\nWhat would you like to do?`);
 }
-function aiSuggest(list){
-  $('#ai-sug').innerHTML = (list && list.length ? list : SUGGEST_GROUPS.flatMap(g=>g.qs.slice(0,1)))
-    .map(q=>`<button>${q}</button>`).join('');
-  $$('#ai-sug button').forEach(b=> b.onclick = ()=> aiSend(b.textContent));
+function aiSuggest(list, mode, multi){
+  const box = $('#ai-sug');
+  const answering = mode === 'answer' && list && list.length;
+  const opts = (list && list.length ? list : SUGGEST_GROUPS.flatMap(g=>g.qs.slice(0,1)));
+  box.innerHTML =
+      (answering ? `<div style="width:100%;font-size:9.5px;font-weight:700;letter-spacing:.6px;
+                    color:var(--text-3);margin-bottom:2px">
+                    ${multi ? 'SELECT ALL THAT APPLY' : 'CHOOSE AN ANSWER'}</div>` : '')
+    + opts.map(q=>`<button class="${answering?'ans':''}">${q}</button>`).join('')
+    + (answering && multi ? '<button class="send-multi">Send selected →</button>' : '');
+  if(answering){
+    box.querySelectorAll('button.ans, button.send-multi').forEach(b=>{
+      b.style.borderColor = 'var(--primary)'; b.style.color = 'var(--primary)'; b.style.fontWeight = '600';
+    });
+  }
+  box.querySelectorAll('button').forEach(b=> b.onclick = ()=>{
+    if(multi && answering){
+      if(b.classList.contains('send-multi')){
+        const picked = [...box.querySelectorAll('button.ans.on')].map(x=>x.textContent);
+        if(!picked.length){ toast('Pick at least one','err'); return; }
+        return aiSend(picked.join(', '));
+      }
+      b.classList.toggle('on');
+      b.style.background = b.classList.contains('on') ? 'var(--primary-soft)' : '';
+      return;
+    }
+    aiSend(b.textContent);
+  });
 }
 function aiUser(text){
   const d = document.createElement('div'); d.className='m u'; d.textContent = text;
@@ -3066,7 +3254,7 @@ async function aiSend(text){
     localStorage.setItem('idc_thread', final.thread_id);
     think.remove();
     aiBot(final.reply, (final.tool_calls||[]).map(t=>t.tool), final.debug);
-    aiSuggest(final.followups);
+    aiSuggest(final.followups, final.reply_mode, final.reply_multi);
   }catch(e){
     think.remove();
     aiBot("Sorry, I couldn't process that just now. Please try again in a moment. 🙏");

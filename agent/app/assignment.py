@@ -15,10 +15,12 @@ is explainable and referenceable.
 
 from datetime import date
 
+from . import designations as roles
 from .config import (
     HEALTHY_DAILY_HOURS,
     MAX_ACTIVE_PROJECTS,
     MIN_FREE_PCT,
+    MIN_ROLE_FIT,
     WEIGHTS,
 )
 from .db import q, q1
@@ -65,10 +67,13 @@ def recommend_for_spec(task_name: str, description: str = "", complexity: str = 
         except Exception:
             days_left = None
 
+    disciplines = roles.classify_task(task_name, description, required_skills)
     scored, excluded = _score_candidates(vec, reqs, float(estimated_days or 3.0),
-                                         days_left, exclude_task_id=None)
+                                         days_left, exclude_task_id=None,
+                                         task_disciplines=disciplines)
     return {
         "task": {"task_name": task_name, "complexity": complexity,
+                 "disciplines": disciplines,
                  "estimated_days": estimated_days, "planned_end": planned_end,
                  "required_skills": [{"skill": r["name"], "min_proficiency": r["min_proficiency"],
                                       "in_catalog": r["known"]} for r in reqs]},
@@ -91,9 +96,14 @@ def recommend_assignees(task_id: int, top_n: int = 5) -> dict:
     est_days = float(task.get("estimated_days") or 3.0)
     days_left = (task["planned_end"] - date.today()).days if task.get("planned_end") else None
 
-    scored, excluded = _score_candidates(vec, reqs, est_days, days_left, exclude_task_id=task_id)
+    disciplines = roles.classify_task(task["task_name"], task.get("description") or "",
+                                      [{"name": r["name"]} for r in reqs])
+    scored, excluded = _score_candidates(vec, reqs, est_days, days_left,
+                                         exclude_task_id=task_id,
+                                         task_disciplines=disciplines)
     return {
         "task": {"task_id": task_id, "task_name": task["task_name"], "status": task["status"],
+                 "disciplines": disciplines,
                  "complexity": task["complexity"], "estimated_days": est_days,
                  "planned_end": str(task["planned_end"]) if task.get("planned_end") else None},
         "recommendations": scored[:top_n],
@@ -104,8 +114,10 @@ def recommend_assignees(task_id: int, top_n: int = 5) -> dict:
 
 
 def _score_candidates(vec: str, reqs: list[dict], est_days: float,
-                      days_left: int | None, exclude_task_id: int | None):
+                      days_left: int | None, exclude_task_id: int | None,
+                      task_disciplines: list[str] | None = None):
     """Shared scoring core used by both live tasks and proposal specs."""
+    task_disciplines = task_disciplines or []
     # ---- candidates with free capacity + active project count ----
     candidates = {r["employee_id"]: r for r in q("""
         SELECT e.employee_id, e.name, e.designation, e.department, e.experience_years,
@@ -165,9 +177,12 @@ def _score_candidates(vec: str, reqs: list[dict], est_days: float,
     for emp_id, c in candidates.items():
         free = int(c["free_pct"])
 
-        # hard constraints (work-life balance)
+        # hard constraints (role fit first, then work-life balance)
+        role_fit = roles.fit(c.get("designation"), task_disciplines)
         reason = None
-        if free < MIN_FREE_PCT:
+        if task_disciplines and role_fit < MIN_ROLE_FIT:
+            reason = (f"designation mismatch — {roles.explain(c.get('designation'), task_disciplines)}")
+        elif free < MIN_FREE_PCT:
             reason = f"free capacity {free}% < {MIN_FREE_PCT}% (capacity cap)"
         elif emp_id in on_leave:
             reason = "on leave within next 7 days"
@@ -220,7 +235,8 @@ def _score_candidates(vec: str, reqs: list[dict], est_days: float,
         if c["active_projects"] >= MAX_ACTIVE_PROJECTS:
             burnout = min(1.0, burnout + 0.3)
 
-        score = (WEIGHTS["skill_match"] * skill_score
+        score = (WEIGHTS["role_fit"] * role_fit
+                 + WEIGHTS["skill_match"] * skill_score
                  + WEIGHTS["free_capacity"] * capacity_score
                  + WEIGHTS["past_performance"] * perf_score
                  + WEIGHTS["research_familiarity"] * research_score
@@ -235,7 +251,9 @@ def _score_candidates(vec: str, reqs: list[dict], est_days: float,
             "free_pct": free,
             "active_projects": c["active_projects"],
             "score": round(score, 4),
+            "role_fit_note": roles.explain(c.get("designation"), task_disciplines),
             "score_breakdown": {
+                "role_fit": round(role_fit, 3),
                 "skill_match": round(skill_score, 3),
                 "free_capacity": round(capacity_score, 3),
                 "past_performance": round(perf_score, 3),
