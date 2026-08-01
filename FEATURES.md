@@ -142,6 +142,51 @@ Last updated: 26 July 2026.
 | **Objective-first chat** | The orchestrator names the intent, gathers requirements, asks about documents / PM / what to generate, and only then delegates |
 | **Clickable answers** | When the assistant asks a question, the UI shows the *answers* as buttons (Yes/No · Agile/Waterfall · Auto-assign/Manual · High/Medium/Low), with multi-select support — no typing |
 
+### 15. Mandatory 20-step planning sequence
+The planner follows a fixed order. Steps 1–11 create nothing; nobody is named until
+the roles are known.
+
+| Step | What happens | Where |
+|---|---|---|
+| 1–2 | Understand the brief + documents, validate requirements | `intake.py` · `check_requirements` |
+| 3 | **Complexity** — Small · Medium · Large · Enterprise. The LLM's rating is cross-checked against a rule-based score (modules, features, team size, integrations, AI, security, multi-tenancy, scale, payments). Disagreement of two bands or more → the structural score wins, and says so | `blueprint.py` `score_complexity` |
+| 4 | **Technology stack** — frontend, backend, database, cloud, auth, DevOps, AI, integrations. Anything the brief was silent on is listed under `assumed` for confirmation | `blueprint.py` |
+| 5 | **Required roles** — each feature names the designations it needs; rolled up into a team with headcount. No people yet | `blueprint.py` |
+| 6–9 | **Business Analyst · Delivery Manager · Project Manager · Solution Architect** — scored, never random | `leadership.py` |
+| 10–11 | **Modules → features** | `blueprint.py` |
+| 12–13 | Features → tasks → subtasks, each tagged with its module and feature | `proposal.py` |
+| 14 | Effort estimated from similar completed work | `estimator.py` |
+| 15 | **Team Leads** — one per discipline needing 2+ people | `leadership.py` `_team_leads` |
+| 16 | Assign contributors (role fit + skills + capacity + leave + burnout) | `assignment.py` |
+| 17 | **Sprint plan** — dependency-ordered, priority-sorted, capacity-capped | `sprints.py` |
+| 18 | Risk analysis | `analyze_risks` |
+| 19 | Final review — complexity, stack, module tree, leadership, tasks, sprints, risks | review screen |
+| 20 | Wait for approval | `approve_proposal` |
+
+**Feature coverage check** — every blueprint feature must have at least one task.
+Uncovered features and unmapped tasks are reported on the proposal and shown in red.
+
+**Post conflict resolution** — posts are filled by *regret* (how much worse a post gets
+if it loses its top candidate), not in list order. Without this the Delivery Manager
+slot absorbs the strongest Project Manager and the PM slot gets whoever is left. Ties
+break toward the post where the candidate scores highest.
+
+**Resource selection priority** (every post and every task):
+skills/technology → role & designation fit → domain experience → similar past projects
+→ availability → workload → leave → performance history → team continuity → the user's
+manual choice, honoured unless it creates a conflict, which is surfaced not hidden.
+
+**Sprint capacity** — `team_size × working_days(sprint) × 0.8`, the same 80% cap the
+work-life guardrails use. Per-person load is capped inside a sprint too, so one person
+cannot absorb four tasks at once. Dependency cycles are detected, reported and
+scheduled in priority order rather than hanging.
+
+### 16. Master data
+| Feature | Notes |
+|---|---|
+| **Clients** | `GET /clients` with project counts, `POST /clients`. The AI Delivery Plan has a **required client dropdown** with `+ Create New Client`; a name that does not exist is created and linked on approval |
+| **Designation auto-create** | Any designation the planner needs that the 48-row catalog lacks is created, with its department inferred from the discipline map. Reported as `designations_created` |
+
 ---
 
 ## ⚠️ Partial
@@ -158,7 +203,9 @@ Last updated: 26 July 2026.
 
 - Teams / organisation hierarchy
 - Documents & knowledge base pages
-- Sprints, sprint planning, burndown/burn-up
+- Sprint execution pages — burndown/burn-up, drag between sprints
+  (*planning* exists: `sprints.py` lays the plan out and it is stored on each task
+  as `sprint_no`, but there is no sprint board page yet)
 - OKRs, approval workflows, automation builder
 - Time-tracking UI (table exists, no screen)
 - Custom fields, saved views, personal dashboards/widgets

@@ -408,6 +408,7 @@ async def chat_stream(body: ChatIn):
 class ProposalIn(BaseModel):
     prompt: str
     client_name: str | None = None
+    client_id: int | None = None           # existing client; name is created if new
     auto_staff: bool = True
     username: str = "system"
     answers: dict | None = None           # intake answers
@@ -416,7 +417,7 @@ class ProposalIn(BaseModel):
     start_date: str | None = None
     end_date: str | None = None
     release_date: str | None = None
-    sprint_days: int = 14
+    sprint_days: int | None = None     # None → the AI works out the cadence
 
 
 class IntakeIn(BaseModel):
@@ -467,7 +468,8 @@ def intake_timeline(body: TimelineIn):
 # ---------- supporting documents (PRD / BRD / SRS) ----------
 @app.post("/documents/upload", tags=["Documents"])
 async def upload_document(file: UploadFile = File(...), proposal_id: int = Form(0),
-                          project_id: int = Form(0), username: str = Form("system")):
+                          project_id: int = Form(0), username: str = Form("system"),
+                          section: str = Form("")):
     """Upload a PRD/BRD/SRS/notes file; text is extracted and fed to the planner."""
     from . import documents
     data = await file.read()
@@ -475,7 +477,7 @@ async def upload_document(file: UploadFile = File(...), proposal_id: int = Form(
         raise HTTPException(413, "file too large (max 15 MB)")
     return documents.save(file.filename or "document", data,
                           proposal_id or None, project_id or None, username,
-                          file.content_type or "")
+                          file.content_type or "", section)
 
 
 @app.get("/documents", tags=["Documents"])
@@ -505,23 +507,309 @@ def designation_catalog():
     return {"count": len(DESIGNATIONS), "by_department": groups}
 
 
+# ---------- blueprint · leadership · sprints (planning steps 3-11, 15, 17) ----------
+class BlueprintIn(BaseModel):
+    brief: str
+    answers: dict | None = None
+    document_ids: list[int] | None = None
+    username: str = "system"
+
+
+@app.post("/blueprint", tags=["Planning"])
+def project_blueprint(body: BlueprintIn):
+    """Steps 3-5, 10-11: complexity, technology stack, modules → features, required roles.
+    Nobody is staffed here and no project is created."""
+    from . import blueprint
+    docs = ""
+    if body.document_ids:
+        from .db import q
+        rows = q("""SELECT filename, doc_type, extracted_text FROM project_document
+                    WHERE document_id = ANY(%s)""", (body.document_ids,))
+        docs = "\n\n".join(f"===== {r['doc_type']}: {r['filename']} =====\n"
+                           + (r["extracted_text"] or "")[:12000] for r in rows)
+    try:
+        return blueprint.analyze(body.brief, body.answers, docs, body.username)
+    except Exception as e:
+        logging.getLogger("blueprint").exception("blueprint failed")
+        raise HTTPException(500, f"blueprint failed: {e}")
+
+
+class LeadershipIn(BaseModel):
+    blueprint: dict | None = None
+    client_id: int | None = None
+    preferred_pm_id: int | None = None
+    intake_confidence: int = 100
+    has_documents: bool = False
+
+
+@app.post("/leadership/recommend", tags=["Planning"])
+def leadership_recommend(body: LeadershipIn):
+    """Steps 6-9 and 15: recommend BA, Delivery Manager, PM, Solution Architect and
+    Team Leads, each with its score breakdown. Read-only."""
+    from . import leadership
+    return leadership.build_slate(body.blueprint, body.client_id, body.preferred_pm_id,
+                                  body.intake_confidence, body.has_documents)
+
+
+class SprintIn(BaseModel):
+    tasks: list[dict]
+    start_date: str
+    sprint_days: int | None = None     # None → recommend the cadence too
+    team_size: int | None = None
+    duration_weeks: int = 8
+    complexity: str = "Medium"
+    feature_count: int = 0
+    milestone_count: int = 0
+
+
+@app.post("/sprints/plan", tags=["Planning"])
+def sprint_plan(body: SprintIn):
+    """Step 17: lay tasks across sprints by dependency, priority and capacity.
+
+    Leave `sprint_days` out and the cadence is chosen from the project's shape —
+    features, complexity, team size, effort, dependencies, timeline and milestones.
+    """
+    from . import sprints
+    team = body.team_size or 5
+    rec = sprints.recommend_length(body.tasks, body.duration_weeks, team,
+                                   body.complexity, body.feature_count,
+                                   body.milestone_count)
+    days = body.sprint_days or rec["sprint_days"]
+    out = sprints.build(body.tasks, body.start_date, days, body.team_size)
+    out["sprint_length"] = {**rec, "sprint_days": days,
+                            "source": "user" if body.sprint_days else "ai-recommended"}
+    return out
+
+
+class ReplanIn(BaseModel):
+    sprint_days: int
+    username: str = "system"
+
+
+@app.post("/proposals/{proposal_id}/sprints", tags=["Proposals"])
+def replan_proposal_sprints(proposal_id: int, body: ReplanIn):
+    """Override the AI's sprint cadence on a drafted proposal and re-lay the plan.
+    Tasks, estimates and staffing are untouched."""
+    from . import proposal
+    out = proposal.replan_sprints(proposal_id, body.sprint_days, body.username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+# ---------- section-level review: approve / comment / regenerate one part ----------
+class SectionIn(BaseModel):
+    feedback: str = ""
+    username: str = "system"
+    regenerate: bool = True
+    attachment_ids: list[int] | None = None
+
+
+@app.get("/proposals/{proposal_id}/sections", tags=["Sections"])
+def list_sections(proposal_id: int):
+    """Every AI-generated section with its status, version and comment history."""
+    from . import proposal, sections
+    p = proposal.get(proposal_id)
+    if not p:
+        raise HTTPException(404, f"proposal {proposal_id} not found")
+    out = sections.summary(p["proposal"])
+    out["catalog"] = sections.SECTIONS
+    return out
+
+
+@app.post("/proposals/{proposal_id}/sections/{key}/request-change", tags=["Sections"])
+def request_section_change(proposal_id: int, key: str, body: SectionIn):
+    """Comment on ONE section and regenerate just that section — the rest of the
+    plan, and everything already approved elsewhere, is left alone."""
+    from . import proposal, sections
+    if not body.feedback.strip():
+        raise HTTPException(400, "feedback is required")
+    out = proposal.refine_section(proposal_id, key, body.feedback, body.username,
+                                  regenerate=body.regenerate,
+                                  attachment_ids=body.attachment_ids)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.post("/proposals/{proposal_id}/sections/{key}/approve", tags=["Sections"])
+def approve_section(proposal_id: int, key: str, body: SectionIn):
+    """Mark one section reviewed. Approving every section does NOT create the
+    project — that still needs the explicit approve on the whole proposal."""
+    from . import proposal
+    out = proposal.set_section_status(proposal_id, key, "approved",
+                                      body.username, body.feedback)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.get("/documents/{document_id}/download", tags=["Documents"])
+def download_document(document_id: int):
+    """Download the original file the user uploaded."""
+    from fastapi.responses import Response
+
+    from . import documents
+    row = documents.raw(document_id)
+    if not row:
+        raise HTTPException(404, "file not found, or it was stored before downloads existed")
+    return Response(
+        content=bytes(row["raw_bytes"]),
+        media_type=row["content_type"] or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{row["filename"]}"'})
+
+
+class TeamsIn(BaseModel):
+    blueprint: dict | None = None
+    leadership: dict | None = None
+    client_id: int | None = None
+    bench: int = 12
+
+
+@app.post("/teams/build", tags=["Planning"])
+def build_teams(body: TeamsIn):
+    """Stage 11: form delivery teams — a lead plus ranked members per discipline,
+    each with skills, workload, project history and the reason they were picked.
+    Read-only; nothing is assigned until the proposal is approved."""
+    from . import teams
+    return teams.build(body.blueprint, body.leadership, body.client_id, body.bench)
+
+
+@app.get("/proposals/{proposal_id}/teams", tags=["Proposals"])
+def proposal_teams(proposal_id: int, discipline: str = ""):
+    """The delivery teams recommended for a proposal — the drill-down behind the
+    '5 people' count. Pass `discipline` for one team plus its full bench."""
+    from . import proposal
+    p = proposal.get(proposal_id)
+    if not p:
+        raise HTTPException(404, f"proposal {proposal_id} not found")
+    dt = (p["proposal"] or {}).get("delivery_teams")
+    if not dt:
+        # drafted before delivery teams existed — rebuild from the saved plan
+        from . import teams
+        data = p["proposal"]
+        dt = teams.build(data.get("blueprint"), data.get("leadership"),
+                         data.get("client_id"), tasks=data.get("tasks"))
+    if discipline:
+        one = next((t for t in dt["teams"] if t["discipline"] == discipline), None)
+        if not one:
+            raise HTTPException(404, f"no {discipline} team on this proposal")
+        return one
+    return dt
+
+
+# ---------- master data: clients ----------
+class ClientIn(BaseModel):
+    name: str
+    contact: str | None = None
+    username: str = "system"
+
+
+@app.get("/clients", tags=["Master data"])
+def clients():
+    """All clients with their project counts — for the required client dropdown."""
+    from . import master
+    return master.list_clients()
+
+
+@app.post("/clients", tags=["Master data"])
+def create_client(body: ClientIn):
+    """Create a client, or return the existing one if the name already exists.
+
+    Called by '+ Create New Client' in the AI Delivery Plan form, and implicitly
+    whenever a plan is drafted with a client name we have not seen before.
+    """
+    from . import master
+    if not body.name or not body.name.strip():
+        raise HTTPException(400, "client name is required")
+    row = master.resolve_client(body.name, contact=body.contact, username=body.username)
+    if not row:
+        raise HTTPException(400, "could not resolve client")
+    return row
+
+
 @app.get("/project-managers", tags=["Intake"])
-def project_managers():
-    """People who can run a project, with their current load — for PM selection."""
+def project_managers(start_date: str = "", window_days: int = 14,
+                     only_available: bool = False, include_related: bool = False):
+    """Every active Project Manager, with their real load for the chosen start date.
+
+    Fully-allocated people and people on leave are **returned, not hidden** — the
+    user always gets to see the whole bench and make the final call. Each row
+    carries `fully_allocated`, `on_leave` and a `warning` the UI shows if they pick
+    a constrained person.
+
+    - `only_available=true`  drop anyone at 100% or on leave (the old behaviour)
+    - `include_related=true` widen to Scrum Master / Delivery Manager / Product Manager
+    """
+    from datetime import date as _date
+
+    from . import intake
     from .db import q
-    return q("""SELECT e.employee_id, e.name, e.designation, e.department,
-                       e.experience_years, c.allocated_pct, c.free_pct,
-                       (SELECT count(*) FROM project p
-                        WHERE p.project_manager_id = e.employee_id
-                          AND p.status = 'In Progress' AND p.delete_status = FALSE) AS active_projects
-                FROM employee e
-                LEFT JOIN employee_capacity c ON c.employee_id = e.employee_id
-                WHERE e.status='Active' AND e.delete_status = FALSE
-                  AND (e.designation IN ('Project Manager','Product Manager','Delivery Manager',
-                                         'Scrum Master','Release Manager')
-                       OR e.designation ILIKE '%Manager%' OR e.designation ILIKE '%Lead%')
-                ORDER BY c.free_pct DESC NULLS LAST, e.experience_years DESC
-                LIMIT 60""")
+    from .leadership import POSTS
+
+    eligible = (POSTS["project_manager"]["designations"] if include_related
+                else ["Project Manager"])
+    start = intake._parse(start_date) or _date.today()
+    window = max(0, int(window_days))
+
+    rows = q("""
+        WITH load AS (
+            SELECT e.employee_id, e.name, e.designation, e.department,
+                   COALESCE(e.experience_years, 0) AS experience_years,
+                   GREATEST(0, 100 - COALESCE(SUM(a.allocation_pct) FILTER (
+                        WHERE a.current_status = 'Active'
+                          AND a.delete_status = FALSE), 0))::int AS free_pct,
+                   COALESCE(SUM(a.allocation_pct) FILTER (
+                        WHERE a.current_status = 'Active'
+                          AND a.delete_status = FALSE), 0)::int AS allocated_pct,
+                   COUNT(DISTINCT a.project_id) FILTER (
+                        WHERE a.current_status = 'Active'
+                          AND a.delete_status = FALSE)::int AS active_projects
+            FROM employee e
+            LEFT JOIN assignment a ON a.employee_id = e.employee_id
+            WHERE e.status = 'Active'
+              AND e.delete_status = FALSE
+              AND e.designation = ANY(%(eligible)s)
+            GROUP BY e.employee_id
+        )
+        SELECT l.*,
+               (SELECT count(*) FROM project p
+                 WHERE p.project_manager_id = l.employee_id
+                   AND p.status = 'In Progress' AND p.delete_status = FALSE)::int
+                 AS managed_projects,
+               (SELECT min(lh.to_date) FROM leave_holiday lh
+                 WHERE lh.employee_id = l.employee_id
+                   AND lh.from_date <= %(start)s::date + %(window)s
+                   AND lh.to_date   >= %(start)s::date) AS leave_until
+        FROM load l
+        ORDER BY l.free_pct DESC, l.experience_years DESC, l.name
+        LIMIT 200""",
+        {"eligible": eligible, "start": start, "window": window})
+
+    out = []
+    for r in rows:
+        full = r["free_pct"] <= 0
+        leave = r.get("leave_until")
+        if only_available and (full or leave):
+            continue
+        warn = None
+        if full and leave:
+            warn = (f"This Project Manager is currently fully allocated "
+                    f"(100% utilization) and is on leave until {leave}. "
+                    f"Assigning this project may impact delivery timelines. "
+                    f"Do you want to continue?")
+        elif full:
+            warn = ("This Project Manager is currently fully allocated "
+                    "(100% utilization). Assigning this project may impact "
+                    "delivery timelines. Do you want to continue?")
+        elif leave:
+            warn = (f"This Project Manager is on planned leave until {leave}, "
+                    f"which overlaps the project start. Assigning this project may "
+                    f"impact delivery timelines. Do you want to continue?")
+        out.append({**r, "leave_until": str(leave) if leave else None,
+                    "fully_allocated": full, "on_leave": bool(leave),
+                    "available": not (full or leave), "warning": warn})
+    return out
 
 
 class RefineIn(BaseModel):
@@ -543,7 +831,7 @@ def propose(body: ProposalIn):
         return proposal.create(body.prompt, body.client_name, body.username, body.auto_staff,
                                body.answers, body.document_ids, body.preferred_pm_id,
                                body.start_date, body.end_date, body.release_date,
-                               body.sprint_days)
+                               body.sprint_days, client_id=body.client_id)
     except Exception as e:
         logging.getLogger("proposal").exception("draft failed")
         raise HTTPException(500, f"proposal draft failed: {e}")

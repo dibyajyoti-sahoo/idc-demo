@@ -1,16 +1,28 @@
 #!/bin/bash
 # IDC-POC — start the full stack (database → agent → ui → monitoring)
+#
 # Usage: ./start.sh            normal start
 #        ./start.sh --build    rebuild images first (after requirements/UI changes)
+#
+# Env overrides:
+#   ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_EMAIL   super admin (default admin/admin)
+#   SKIP_SEED=1     don't load demo data
+#   SKIP_EMBED=1    don't generate embeddings
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BUILD=""
 [ "$1" = "--build" ] && BUILD="--build"
 FAILED=0
 
+ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@idc.in}"
+PGUSER_="${POSTGRES_USER:-idc}"
+PGDB_="${POSTGRES_DB:-idc_poc}"
+
 # docker running?
 if ! docker info >/dev/null 2>&1; then
-  echo "❌ Docker is not running. Start Docker Desktop and try again."
+  echo "❌ Docker is not running. Start Docker and try again."
   exit 1
 fi
 
@@ -41,6 +53,93 @@ start_service () {
 }
 
 start_service "database (postgres + api)" database
+
+# ============================================================================
+#  Database setup — every step is idempotent, safe to run on each start
+# ============================================================================
+echo ""
+echo "▶ waiting for the API to reach Postgres..."
+for i in $(seq 1 30); do
+  docker exec idc_poc_api python -c "from app.db import engine; engine.connect().close()" \
+    >/dev/null 2>&1 && break
+  sleep 2
+done
+
+echo ""
+echo "▶ [1/7] migrations"
+docker exec idc_poc_api python -m seed.migrate_v2 || FAILED=1
+
+echo ""
+echo "▶ [2/7] roles (9 predefined RBAC roles)"
+docker exec idc_poc_api python -c "
+from app.db import SessionLocal
+from app import permissions as P
+db = SessionLocal(); print('  roles available:', P.seed_roles(db)); db.close()" || FAILED=1
+
+echo ""
+echo "▶ [3/7] demo data"
+EMPLOYEES=$(docker exec idc_poc_db psql -U "$PGUSER_" -d "$PGDB_" \
+            -tAc "SELECT count(*) FROM employee" 2>/dev/null | tr -d '[:space:]')
+if [ "${SKIP_SEED:-0}" = "1" ]; then
+  echo "  skipped (SKIP_SEED=1)"
+elif [ "${EMPLOYEES:-0}" -gt 0 ] 2>/dev/null; then
+  echo "  already present ($EMPLOYEES employees) — skipped"
+else
+  docker exec idc_poc_api python -m seed.seed_data || FAILED=1
+fi
+
+echo ""
+echo "▶ [4/7] designation catalog (48 roles) + backfill"
+docker exec idc_poc_api python -m seed.designations_sync || FAILED=1
+
+echo ""
+echo "▶ [5/7] clients + project managers with real capacity"
+docker exec idc_poc_api python -m seed.master_data || FAILED=1
+
+echo ""
+echo "▶ [6/7] super admin"
+docker exec idc_poc_api python -c "
+from sqlalchemy import text
+from app.db import SessionLocal
+from app.auth import hash_password
+u, p, e = '${ADMIN_USERNAME}', '${ADMIN_PASSWORD}', '${ADMIN_EMAIL}'
+db = SessionLocal()
+rid = db.execute(text(\"SELECT role_id FROM role WHERE name='Super Admin'\")).scalar()
+uid = db.execute(text('SELECT user_id FROM app_user WHERE lower(username)=lower(:u)'), {'u': u}).scalar()
+if uid:
+    db.execute(text(\"UPDATE app_user SET role='Super Admin', role_id=:r, active=TRUE WHERE user_id=:i\"),
+               {'r': rid, 'i': uid})
+    print(f'  {u} already exists — Super Admin role confirmed')
+else:
+    db.execute(text('''INSERT INTO app_user (username, email, full_name, password_hash, role,
+                                             role_id, must_change_password)
+                       VALUES (:u,:e,'Administrator',:p,'Super Admin',:r,FALSE)'''),
+               {'u': u, 'e': e, 'p': hash_password(p), 'r': rid})
+    print(f'  created {u} / {p}  ({e})')
+db.commit(); db.close()" || FAILED=1
+
+echo ""
+echo "▶ [7/7] embeddings (AI estimates + knowledge search)"
+PENDING=$(docker exec idc_poc_db psql -U "$PGUSER_" -d "$PGDB_" \
+          -tAc "SELECT count(*) FROM task WHERE embedding IS NULL AND delete_status=FALSE" 2>/dev/null | tr -d '[:space:]')
+if [ "${SKIP_EMBED:-0}" = "1" ]; then
+  echo "  skipped (SKIP_EMBED=1)"
+elif [ "${PENDING:-0}" -eq 0 ] 2>/dev/null; then
+  echo "  already generated — skipped"
+else
+  echo "  embedding $PENDING task(s) — this can take a minute..."
+  if docker exec idc_poc_api python -m seed.embed_data; then
+    echo "  ✅ embeddings ready"
+  else
+    echo "  ⚠️  needs OPENAI_API_KEY in database/.env — run later:"
+    echo "     docker exec idc_poc_api python -m seed.embed_data"
+  fi
+fi
+
+echo ""
+echo "▶ data summary"
+docker exec idc_poc_api python -m seed.summary 2>/dev/null | head -20
+
 start_service "agent"                     agent
 start_service "ui"                        ui
 start_service "monitoring (langfuse)"     monitoring
@@ -61,10 +160,14 @@ echo ""
 if [ "$FAILED" = "0" ]; then
   echo "✅ All services up:"
 else
-  echo "⚠️  Some services did not start (see above). URLs for what is running:"
+  echo "⚠️  Some steps failed (see above). URLs for what is running:"
 fi
 echo "   UI        → http://localhost:3000            (public via tunnel)"
 echo "   Langfuse  → http://localhost:3001            (public via tunnel)"
 echo "   API docs  → http://localhost:18000/docs      (loopback only)"
 echo "   Agent     → http://localhost:18001/docs      (loopback only)"
-echo "   Postgres  → psql -h 127.0.0.1 -p 15432 -U idc idc_poc"
+echo "   Postgres  → psql -h 127.0.0.1 -p 15432 -U ${PGUSER_} ${PGDB_}"
+echo ""
+echo "🔑 App login:       ${ADMIN_USERNAME} / ${ADMIN_PASSWORD}   (Super Admin)"
+echo "🔑 Langfuse login:  admin@idcpoc.com / idc-poc-admin"
+echo "   Change these passwords after first login."

@@ -390,6 +390,84 @@ def check_requirements(brief: str, answers: str = "") -> str:
 
 
 @tool
+def build_blueprint(brief: str, answers: str = "") -> str:
+    """SECOND STEP, after check_requirements says ready_to_plan. Works out project
+    COMPLEXITY (Small/Medium/Large/Enterprise), the TECHNOLOGY STACK, the MODULES and
+    the FEATURES in each, and the ROLES the work needs — with headcount. Names no
+    people and creates nothing. Run this before proposing a plan so tasks map to real
+    features. `answers` is optional "topic: answer" lines from the intake."""
+    from . import blueprint
+    from .debug_ctx import get_user
+    parsed = {}
+    for line in (answers or "").splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            parsed[k.strip().lower()] = v.strip()
+    return _j(blueprint.analyze(brief, parsed or None, "", get_user()))
+
+
+@tool
+def recommend_leadership(blueprint_json: str = "", client_id: int = 0,
+                         preferred_pm_id: int = 0, has_documents: bool = False) -> str:
+    """THIRD STEP. Recommends the leadership team — Business Analyst, Delivery Manager,
+    Project Manager, Solution Architect and Team Leads — scored on skills, role fit,
+    domain experience, past projects, availability, workload, leave, performance and
+    team continuity. A `preferred_pm_id` the user picked is honoured and any conflict
+    is flagged. Read-only: nothing is assigned until the proposal is approved.
+    Pass the JSON returned by build_blueprint as `blueprint_json`."""
+    import json as _json
+
+    from . import leadership
+    bp = None
+    if blueprint_json:
+        try:
+            bp = _json.loads(blueprint_json)
+        except Exception:
+            bp = None
+    return _j(leadership.build_slate(bp, client_id or None, preferred_pm_id or None,
+                                     has_documents=has_documents))
+
+
+@tool
+def plan_sprints(proposal_id: int, sprint_days: int = 0) -> str:
+    """Lay a proposal's tasks across sprints, respecting dependencies, priority and
+    team capacity at the 80% cap. Returns Sprint 1..N with dates, person-days,
+    utilisation and any over-capacity warnings.
+
+    Leave `sprint_days` at 0 and the cadence is worked out from the project's shape
+    (features, complexity, team size, effort, dependencies, timeline, milestones) —
+    never ask the user for a sprint length, decide it and explain the reasoning.
+    Pass a value (7, 14, 21 or 30) only when the user explicitly asks to change it,
+    which also saves the new plan onto the proposal."""
+    from . import proposal, sprints
+    from .debug_ctx import get_user
+    p = proposal.get(proposal_id)
+    if not p:
+        return _j({"error": f"proposal {proposal_id} not found"})
+    if sprint_days:
+        return _j(proposal.replan_sprints(proposal_id, sprint_days, get_user()))
+    data = p["proposal"]
+    team = max(1, data["totals"].get("people_involved", 1))
+    rec = sprints.recommend_length(data.get("tasks", []), data["timeline"]["weeks"], team,
+                                   (data.get("blueprint") or {}).get("complexity", "Medium"),
+                                   (data.get("blueprint") or {}).get("totals", {}).get("features", 0),
+                                   len(data.get("milestones") or []))
+    out = sprints.build(data.get("tasks", []), data["timeline"]["start_date"],
+                        rec["sprint_days"], team_size=team)
+    out["sprint_length"] = rec
+    return _j(out)
+
+
+@tool
+def list_clients() -> str:
+    """All clients with how many projects each has — use before proposing a project so
+    the plan is attached to the right client. A client name that does not exist yet is
+    created automatically when the proposal is drafted."""
+    from . import master
+    return _j(master.list_clients())
+
+
+@tool
 def check_timeline(start_date: str = "", end_date: str = "", release_date: str = "",
                    estimated_person_days: float = 0, team_size: int = 0,
                    sprint_days: int = 14) -> str:
@@ -403,19 +481,14 @@ def check_timeline(start_date: str = "", end_date: str = "", release_date: str =
 
 
 @tool
-def list_project_managers() -> str:
-    """People who can run a project (PM / Delivery Manager / Scrum Master / leads) with
-    their current load — use when asking the user to pick a preferred project manager."""
-    return _j(q("""SELECT e.employee_id, e.name, e.designation, e.department,
-                          e.experience_years, c.free_pct,
-                          (SELECT count(*) FROM project p WHERE p.project_manager_id=e.employee_id
-                             AND p.status='In Progress' AND p.delete_status=FALSE) AS active_projects
-                   FROM employee e LEFT JOIN employee_capacity c ON c.employee_id=e.employee_id
-                   WHERE e.status='Active' AND e.delete_status=FALSE
-                     AND (e.designation IN ('Project Manager','Product Manager','Delivery Manager',
-                                            'Scrum Master','Release Manager')
-                          OR e.designation ILIKE '%Manager%' OR e.designation ILIKE '%Lead%')
-                   ORDER BY c.free_pct DESC NULLS LAST LIMIT 25"""))
+def list_project_managers(start_date: str = "") -> str:
+    """Every active Project Manager with their live load, leave and warnings — use when
+    offering the user a choice of PM. Fully-allocated and on-leave PMs ARE included:
+    show them with their state and the warning, never hide them. The user always has
+    the final say; if they leave it to you, pick on workload, availability, leave,
+    skills, domain experience, past projects and client familiarity."""
+    from .main import project_managers
+    return _j(project_managers(start_date))
 
 
 @tool
@@ -541,5 +614,6 @@ ALL_TOOLS = [workspace_overview, list_projects, list_project_tasks, generate_pro
              propose_project, refine_proposal, approve_proposal, reject_proposal,
              hold_proposal, list_proposals, propose_tasks, split_task, add_task_dependency,
              check_requirements, check_timeline, list_project_managers, list_documents,
+             build_blueprint, recommend_leadership, plan_sprints, list_clients,
              recommend_assignees_batch, analyze_risks, workspace_metrics,
              generate_project_summary, list_project_summaries]

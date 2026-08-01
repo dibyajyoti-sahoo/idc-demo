@@ -187,6 +187,113 @@ tbody tr:last-child td{border-bottom:none}
 .modal h2{font-size:16px;font-weight:680;margin-bottom:var(--s4)}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
 .form-grid .full{grid-column:1/-1}
+/* AI Delivery Plan — 4 columns so dates sit on one row instead of four */
+.ap-grid{grid-template-columns:repeat(4,1fr);gap:10px 12px}
+.ap-grid .c2{grid-column:span 2}
+.ap-grid .c4{grid-column:1/-1}
+.ap-grid label{margin-bottom:3px}
+.req{color:var(--danger);font-weight:700}
+.hint{font-size:10.5px;margin-top:4px;line-height:1.45;color:var(--text-3)}
+.hint.err{color:var(--danger)}
+.hint.warn{color:#B45309;line-height:1.5}
+/* Proposal review — sidebar sections instead of one endless scroll */
+.pp-shell{display:grid;grid-template-columns:172px 1fr;gap:16px;align-items:start}
+.pp-nav{display:flex;flex-direction:column;gap:2px;position:sticky;top:0;
+  border-right:1px solid var(--border);padding-right:10px}
+.pp-tab{display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding:7px 10px;border:0;border-radius:8px;background:transparent;cursor:pointer;
+  font:inherit;font-size:12.5px;font-weight:550;color:var(--text-2);text-align:left;
+  transition:background 120ms,color 120ms}
+.pp-tab:hover{background:var(--surface-2);color:var(--text)}
+.pp-tab.on{background:var(--primary-soft);color:var(--primary)}
+.pp-badge{font-size:10px;font-weight:700;padding:1px 6px;border-radius:20px;
+  background:var(--surface-2);color:var(--text-3)}
+.pp-tab.on .pp-badge{background:var(--primary);color:#fff}
+.pp-body{max-height:62vh;overflow:auto;padding-right:8px;min-width:0;font-size:12px}
+/* denser tables + cards inside the review — this is a lot of data on one screen */
+.pp-body table{font-size:11.5px}
+.pp-body th{padding:5px 7px;font-size:10px}
+.pp-body td{padding:5px 7px;vertical-align:top}
+.pp-body .card-pad{padding:9px 11px}
+.pp-body .sec-t{margin:12px 0 5px}
+.pp-body .chip{font-size:10px;padding:1px 6px}
+.pp-body .avatar.sm{width:22px;height:22px;font-size:9px}
+/* collapsible blocks so 12 sprints do not become 12 screens */
+.fold{border:1px solid var(--border);border-radius:9px;margin-bottom:6px;background:var(--surface)}
+.fold>summary{list-style:none;cursor:pointer;padding:8px 11px;display:flex;
+  align-items:center;gap:8px;justify-content:space-between;border-radius:9px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary:hover{background:var(--surface-2)}
+.fold>summary::after{content:'▾';color:var(--text-3);font-size:11px;transition:transform 150ms}
+.fold[open]>summary::after{transform:rotate(180deg)}
+.fold[open]>summary{border-bottom:1px solid var(--border);border-radius:9px 9px 0 0}
+.fold .fold-in{padding:8px 11px}
+.fold-t{font-size:11.5px;font-weight:650}
+.pp-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.mini{font-size:10.5px;padding:3px 8px;height:auto;line-height:1.5}
+/* team drill-down — sits ABOVE the proposal modal (scrim is z-70) */
+.td-scrim{position:fixed;inset:0;background:rgba(15,23,42,.45);backdrop-filter:blur(3px);
+  z-index:79;opacity:0;pointer-events:none;transition:opacity .2s}
+.td-scrim.open{opacity:1;pointer-events:auto}
+.td{position:fixed;top:0;right:0;bottom:0;width:min(680px,96vw);background:var(--surface);
+  z-index:80;box-shadow:var(--sh-4);transform:translateX(102%);transition:transform .24s cubic-bezier(.4,0,.2,1);
+  display:flex;flex-direction:column}
+.td.open{transform:none}
+.td-head{padding:14px 18px;border-bottom:1px solid var(--border);flex:none}
+.td-body{flex:1;overflow-y:auto;padding:14px 18px;font-size:12px}
+.td-ctl{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.td-ctl .inp{height:30px;font-size:11.5px}
+.emp{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;
+  background:var(--surface);transition:border-color 120ms}
+.emp:hover{border-color:var(--primary)}
+.emp.is-lead{border-color:var(--primary);background:var(--primary-soft)}
+.bar{height:5px;border-radius:4px;background:var(--surface-2);overflow:hidden;min-width:64px}
+.bar>i{display:block;height:100%;border-radius:4px}
+.tree{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.75;
+  white-space:pre;overflow-x:auto;color:var(--text-2);
+  background:var(--surface-2);border-radius:9px;padding:10px 12px;margin-bottom:12px}
+.lnk{color:var(--primary);cursor:pointer;text-decoration:underline dotted;font-weight:600}
+/* per-section review header — status, AI badge, request changes */
+.sh{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  padding-bottom:9px;margin-bottom:11px;border-bottom:1px solid var(--border)}
+.sh h3{font-size:14px;font-weight:700;margin:0;display:flex;align-items:center;gap:8px}
+.sh .sub{font-size:11px;color:var(--text-3);margin-top:2px}
+.ai-badge{font-size:9.5px;font-weight:700;letter-spacing:.3px;padding:2px 7px;border-radius:20px;
+  background:var(--primary-soft);color:var(--primary);display:inline-flex;align-items:center;gap:3px}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:650;
+  padding:4px 10px;border-radius:20px;border:1px solid var(--border);white-space:nowrap}
+.st.approved{color:var(--success);border-color:var(--success)}
+.st.pending{color:#B45309;border-color:var(--warning)}
+.st.changes{color:var(--danger);border-color:var(--danger)}
+.sh-act{display:flex;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+/* right-hand change request panel, inside the modal */
+.cp{position:absolute;top:0;right:0;bottom:0;width:330px;background:var(--surface-2);
+  border-left:1px solid var(--border);padding:14px;overflow-y:auto;z-index:3;
+  border-radius:0 var(--r-xl) var(--r-xl) 0}
+.cp textarea{width:100%;min-height:104px;font-size:12px;padding:9px 10px;border-radius:9px;
+  border:1px solid var(--border);background:var(--surface);resize:vertical;outline:none}
+.cp textarea:focus{border-color:var(--primary)}
+.cp-drop{border:1.5px dashed var(--border);border-radius:9px;padding:11px;text-align:center;
+  cursor:pointer;background:var(--surface);font-size:11px;margin-top:8px}
+.cp-drop:hover{border-color:var(--primary)}
+.hist{border:1px solid var(--border);border-radius:9px;padding:8px 10px;margin-top:7px;
+  background:var(--surface);font-size:11px}
+
+.pp-pane{display:none}
+.pp-pane.on{display:block;animation:ppin .18s ease}
+@keyframes ppin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.pp-pane:empty::after,.pp-empty{content:'Nothing to show in this section.';
+  display:block;color:var(--text-3);font-size:12.5px;padding:18px 0}
+@media(max-width:820px){
+  .pp-shell{grid-template-columns:1fr}
+  .pp-nav{flex-direction:row;overflow-x:auto;border-right:0;
+    border-bottom:1px solid var(--border);padding:0 0 8px}
+  .pp-tab{white-space:nowrap}}
+.dropzone{display:flex;flex-direction:column;align-items:center;gap:1px;
+  border:1.5px dashed var(--border);border-radius:10px;padding:9px 12px;text-align:center;
+  cursor:pointer;transition:all 150ms;background:var(--surface-2);font-size:12.5px}
+.dropzone:hover{border-color:var(--primary);background:var(--primary-soft)}
+@media(max-width:900px){.ap-grid{grid-template-columns:repeat(2,1fr)}.ap-grid .c2{grid-column:1/-1}}
 .field label{display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px}
 .field .inp,.field textarea{width:100%}
 .field textarea{padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);
@@ -314,6 +421,8 @@ dl.kv dt{color:var(--text-3);font-size:12px}
 
 <div class="scrim" id="scrim"></div>
 <div class="drawer" id="drawer"></div>
+<div class="td-scrim" id="td-scrim" onclick="closeTeam()"></div>
+<div class="td" id="td"></div>
 <div class="modal-scrim" id="modal-scrim"><div class="modal" id="modal"></div></div>
 <div class="cmdk" id="cmdk"><div class="cmdk-box">
   <input id="cmdk-input" placeholder="Search employees, projects, tasks — or ask AI…" autocomplete="off">
@@ -633,7 +742,7 @@ $('#scrim').onclick = closeDrawer;
 function openModal(html){ $('#modal').innerHTML = html; $('#modal-scrim').classList.add('open'); }
 function closeModal(){ $('#modal-scrim').classList.remove('open'); $('#modal').style.maxWidth = ''; }
 $('#modal-scrim').onclick = e => { if(e.target.id==='modal-scrim') closeModal(); };
-document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closeDrawer(); closeModal(); $('#cmdk').classList.remove('open'); }});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ if($('#td').classList.contains('open')) return closeTeam(); closeDrawer(); closeModal(); $('#cmdk').classList.remove('open'); }});
 const fdata = f => { const o={}; new FormData(f).forEach((v,k)=> o[k] = v===''?null:v); return o; };
 
 /* pills */
@@ -1181,78 +1290,185 @@ async function projectDrawer(p){
    ======================================================================= */
 let PLAN_DOCS = [];   // uploaded PRD/BRD/SRS for the current planning session
 
+/* Every active Project Manager, with their load for the chosen start date.
+   Nobody is hidden — fully-allocated and on-leave people come back flagged so the
+   user can still pick them after seeing the warning. */
+async function loadPMs(startDate){
+  try{
+    const r = await fetch(`${AGENT}/project-managers?start_date=${encodeURIComponent(startDate||'')}`);
+    const list = await r.json();
+    return Array.isArray(list) ? list : [];
+  }catch(e){ return []; }
+}
+
+/* Every PM is listed — fully-allocated and on-leave people are shown with their
+   state, never hidden. The user gets the final call; we only warn. */
+function pmState(p){
+  if(p.fully_allocated && p.on_leave) return 'Fully allocated · on leave';
+  if(p.fully_allocated)               return 'Fully allocated (100%)';
+  if(p.on_leave)                      return `${p.free_pct}% free · on leave`;
+  return `${p.free_pct}% Available`;
+}
+
+function pmOptions(pms){
+  const ai = `<option value="">✨ Let AI choose the best Project Manager</option>`;
+  if(!pms.length) return ai;
+  const free = pms.filter(p=>p.available), constrained = pms.filter(p=>!p.available);
+  const group = (label, list) => list.length
+    ? `<optgroup label="${label}">`
+      + list.map(p=>`<option value="${p.employee_id}">${p.name} (${pmState(p)})</option>`).join('')
+      + `</optgroup>` : '';
+  return ai
+       + group('────────── Available ──────────', free)
+       + group('────────── Fully allocated / on leave ──────────', constrained);
+}
+
 async function aiPlanner(){
   PLAN_DOCS = [];
-  let pms = [];
-  try{ pms = await (await fetch(`${AGENT}/project-managers`)).json(); }catch(e){}
+  let clients = [];
   const today = new Date().toISOString().slice(0,10);
+  let pms = await loadPMs(today);
+  try{ clients = await (await fetch(`${AGENT}/clients`)).json(); }catch(e){}
+  if(!Array.isArray(clients)) clients = [];
 
+  $('#modal').style.maxWidth = '900px';   // the 4-column grid needs the room
   openModal(`
-    <h2>✨ AI Delivery Plan</h2>
-    <div class="dim" style="font-size:12.5px;margin:-10px 0 16px">
-      Reads your requirement documents, checks the brief is complete, validates the
-      timeline, then proposes scope, estimates and staffing for your review.</div>
+    <h2 style="margin-bottom:2px">✨ AI Delivery Plan</h2>
+    <div class="dim" style="font-size:12px;margin:0 0 12px">
+      Scope, estimates, staffing and sprints — proposed for your review.</div>
     <form id="apf">
-      <div class="form-grid">
-        <div class="field full"><label>What needs to be built? *</label>
-          <textarea name="prompt" required style="min-height:88px"
+      <div class="form-grid ap-grid">
+        <div class="field c4"><label>What needs to be built? <b class="req">*</b></label>
+          <textarea name="prompt" required style="min-height:62px"
             placeholder="e.g. An AI customer-support assistant with RAG over the client's docs. React front end, FastAPI backend, deploy on AWS."></textarea></div>
 
-        <div class="field full"><label>Requirement documents <span class="dim">(PRD · BRD · SRS · notes — PDF, DOCX, TXT, MD)</span></label>
-          <div id="drop" style="border:1.5px dashed var(--border);border-radius:12px;padding:14px;text-align:center;
-               cursor:pointer;transition:all 150ms;background:var(--surface-2)">
-            <div style="font-size:13px">📎 Drop files here or <b style="color:var(--primary)">browse</b></div>
-            <div class="dim" style="font-size:11px;margin-top:3px">The AI reads them as the authoritative requirements</div>
+        <div class="field c2"><label>Client <b class="req">*</b></label>
+          <select class="inp" name="client_id" id="cl-sel">
+            <option value="">Select a client</option>
+            ${clients.map(c=>`<option value="${c.client_id}">${c.name}${c.project_count?` — ${c.project_count} project${c.project_count>1?'s':''}`:''}</option>`).join('')}
+          </select>
+          ${clients.length?'':'<div class="hint err">No clients in the database yet.</div>'}</div>
+        <div class="field c2"><label>Project Manager <span class="dim">(optional)</span></label>
+          <select class="inp" name="preferred_pm_id" id="pm-sel">${pmOptions(pms)}</select>
+          <div class="hint" id="pm-note" style="display:none"></div></div>
+
+        <div class="field"><label>Start date <b class="req">*</b></label>
+          <input class="inp" name="start_date" id="pl-start" type="date" value="${today}" required></div>
+        <div class="field"><label>Deadline <span class="dim">(opt.)</span></label>
+          <input class="inp" name="end_date" id="pl-end" type="date"></div>
+        <div class="field c2"><label>Release date <span class="dim">(optional)</span></label>
+          <input class="inp" name="release_date" type="date"></div>
+
+        <div class="field c4"><label>Constraints / must-haves <span class="dim">(optional)</span></label>
+          <input class="inp" name="constraints" placeholder="e.g. must ship before the 15 Sep demo; reuse existing auth"></div>
+
+        <div class="field c4"><label>Requirement documents <span class="dim">(PRD · BRD · SRS · notes)</span></label>
+          <div id="drop" class="dropzone">
+            <span>📎 Drop files or <b style="color:var(--primary)">browse</b></span>
+            <span class="dim" style="font-size:10.5px">PDF · DOCX · TXT · MD — read as the authoritative requirements</span>
             <input type="file" id="docs" multiple accept=".pdf,.docx,.txt,.md,.csv,.json" style="display:none">
           </div>
-          <div id="doclist" class="wrap" style="margin-top:8px"></div></div>
+          <div id="doclist" class="wrap" style="margin-top:6px"></div></div>
 
-        <div class="field"><label>Client</label><input class="inp" name="client_name" placeholder="Acme Corp"></div>
-        <div class="field"><label>Preferred project manager</label>
-          <select class="inp" name="preferred_pm_id">
-            <option value="">Let AI choose the best fit</option>
-            ${pms.map(p=>`<option value="${p.employee_id}">${p.name} — ${p.designation}${p.free_pct!=null?` (${p.free_pct}% free)`:''}</option>`).join('')}
-          </select></div>
-
-        <div class="field"><label>Start date</label><input class="inp" name="start_date" type="date" value="${today}"></div>
-        <div class="field"><label>End date / deadline</label><input class="inp" name="end_date" type="date"></div>
-        <div class="field"><label>Release date <span class="dim">(optional)</span></label><input class="inp" name="release_date" type="date"></div>
-        <div class="field"><label>Sprint length (days)</label>
-          <select class="inp" name="sprint_days"><option value="7">1 week</option>
-            <option value="14" selected>2 weeks</option><option value="21">3 weeks</option>
-            <option value="30">1 month</option></select></div>
-
-        <div class="field full"><label>Constraints / must-haves</label>
-          <input class="inp" name="constraints" placeholder="e.g. must ship before the 15 Sep demo; reuse existing auth"></div>
-        <div class="field full">
-          <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;color:var(--text)">
-            <input type="checkbox" name="auto_assign" checked style="width:16px;height:16px">
-            Recommend &amp; assign people automatically (role fit + 80% cap + leave + focus limits)
+        <div class="field c4" style="margin-top:-2px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:var(--text);font-weight:500">
+            <input type="checkbox" name="auto_assign" checked style="width:15px;height:15px">
+            Recommend &amp; assign people automatically
+            <span class="dim" style="font-weight:400">— role fit · 80% cap · leave · focus limits</span>
           </label></div>
       </div>
-      <div class="modal-foot">
+      <div id="pl-err" style="display:none;margin-top:10px;padding:9px 11px;border-radius:9px;
+           background:var(--danger-soft,#fee);border:1px solid var(--danger);font-size:12px;
+           color:var(--danger)"></div>
+      <div class="modal-foot" style="margin-top:14px">
         <button type="button" class="btn ghost" onclick="closeModal()">Cancel</button>
         <button class="btn">Check requirements →</button>
       </div>
     </form>`);
 
+  // ---- PM list depends on the start date: someone free in August may be on leave in October ----
+  $('#pl-start').addEventListener('change', async e=>{
+    const sel = $('#pm-sel'), keep = sel.value;
+    sel.disabled = true;
+    pms = await loadPMs(e.target.value || today);
+    sel.innerHTML = pmOptions(pms);
+    sel.value = pms.some(p=>String(p.employee_id)===keep) ? keep : '';
+    sel.disabled = false;
+    pmWarn();   // availability is date-dependent, so re-check the current pick
+  });
+
+  // Selecting a fully-allocated or on-leave PM is allowed — we warn, never block.
+  $('#pm-sel').addEventListener('change', ()=> pmWarn(true));
+
+  function pmWarn(confirmIt){
+    const sel = $('#pm-sel'), note = $('#pm-note');
+    const p = pms.find(x=>String(x.employee_id) === sel.value);
+    if(!p || !p.warning){
+      note.style.display = 'none'; note.className = 'hint';
+      if(!pms.length){ note.textContent = 'No Project Managers found.'; note.className='hint err'; note.style.display='block'; }
+      return;
+    }
+    note.className = 'hint warn';
+    note.textContent = '⚠️ ' + p.warning;
+    note.style.display = 'block';
+    // ask once, on the click that selected them — then respect whatever they say
+    if(confirmIt && !confirm(p.warning)) sel.value = '';
+    if(sel.value === '') { note.style.display = 'none'; }
+  }
+
+  const sel = $('#cl-sel');
+
   // ---- document upload ----
   const drop = $('#drop'), input = $('#docs');
   drop.onclick = ()=> input.click();
   drop.ondragover = e=>{ e.preventDefault(); drop.style.borderColor='var(--primary)'; drop.style.background='var(--primary-soft)'; };
-  drop.ondragleave = ()=>{ drop.style.borderColor='var(--border)'; drop.style.background='var(--surface-2)'; };
+  drop.ondragleave = ()=>{ drop.style.borderColor=''; drop.style.background=''; };
   drop.ondrop = e=>{ e.preventDefault(); drop.ondragleave(); uploadDocs(e.dataTransfer.files); };
   input.onchange = ()=> uploadDocs(input.files);
 
   $('#apf').onsubmit = async e=>{
     e.preventDefault();
     const d = fdata(e.target);
+    const errs = planFormErrors(d);
+    const box = $('#pl-err');
+    if(errs.length){
+      box.style.display = 'block';
+      box.innerHTML = '<b>Please fix the following:</b><ul style="margin:6px 0 0 16px;padding:0">'
+        + errs.map(m=>`<li>${m}</li>`).join('') + '</ul>';
+      box.scrollIntoView({behavior:'smooth', block:'nearest'});
+      return;
+    }
+    box.style.display = 'none';
+
+    d.client_name = (sel.selectedOptions[0]||{}).textContent.split(' — ')[0].trim();
+
     const prompt = [d.prompt,
       d.constraints ? `Constraints: ${d.constraints}` : ''].filter(Boolean).join(' ');
     const autoAssign = !!d.auto_assign;
     // requirement intake first — the AI asks before it plans
     return runIntake(prompt, d, autoAssign);
   };
+}
+
+/* Validate everything the planner needs before we spend a single LLM call. */
+function planFormErrors(d){
+  const e = [];
+  if(!(d.prompt||'').trim()) e.push('Describe what needs to be built.');
+  else if(d.prompt.trim().length < 20) e.push('Give a little more detail on what needs to be built (at least a sentence).');
+
+  if(!d.client_id) e.push('Select a client.');
+
+  if(!d.start_date) e.push('A start date is required.');
+  if(d.start_date && d.end_date){
+    const s = new Date(d.start_date), en = new Date(d.end_date);
+    if(en <= s) e.push('The end date must be after the start date.');
+    else if((en - s) / 864e5 < 5) e.push('That window is under a working week — give the team a realistic deadline or leave the end date blank.');
+  }
+  if(d.release_date && d.start_date && new Date(d.release_date) < new Date(d.start_date))
+    e.push('The release date cannot be before the start date.');
+  if(d.release_date && d.end_date && new Date(d.release_date) < new Date(d.end_date))
+    e.push('The release date should be on or after the end date.');
+  return e;
 }
 
 async function uploadDocs(files){
@@ -1298,7 +1514,7 @@ async function runIntake(prompt, form, autoAssign, answers){
     return generatePlan(prompt, form, autoAssign, answers);
 
   // ask the missing questions — with clickable options
-  $('#modal').style.maxWidth = '680px';
+  $('#modal').style.maxWidth = '760px';
   openModal(`
     <h2>A few details before I plan</h2>
     <div class="dim" style="font-size:12.5px;margin:-8px 0 14px">${a.understood||''}</div>
@@ -1387,6 +1603,7 @@ async function generatePlan(prompt, form, autoAssign, answers){
     try{
       const r = await fetch(`${AGENT}/proposals`, {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({prompt, client_name: d.client_name || null,
+                              client_id: d.client_id ? +d.client_id : null,
                               auto_staff: autoAssign, username: user(),
                               answers: answers || {},
                               document_ids: PLAN_DOCS.map(x=>x.document_id),
@@ -1394,7 +1611,7 @@ async function generatePlan(prompt, form, autoAssign, answers){
                               start_date: d.start_date || null,
                               end_date: d.end_date || null,
                               release_date: d.release_date || null,
-                              sprint_days: +d.sprint_days || 14})});
+                              sprint_days: null})});   // the AI works out the cadence
       if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || 'generation failed');
       const prop = await r.json();
       clearInterval(tick);
@@ -1560,29 +1777,1033 @@ function renderAssignReview(data){
 }
 
 /* ---------- proposal review: approve · request changes · hold · reject ---------- */
+/* ---- steps 3-5: complexity, technology stack, roles required ---- */
+const CX_TONE = {Small:'green', Medium:'blue', Large:'amber', Enterprise:'red'};
+
+function blueprintCard(p){
+  const b = p.blueprint;
+  if(!b) return '';
+  const st = b.tech_stack || {};
+  const LAYERS = [['frontend','Frontend'],['backend','Backend'],['database','Database'],
+                  ['cloud','Cloud'],['authentication','Auth'],['devops','DevOps'],
+                  ['ai','AI / ML'],['integrations','Integrations']];
+  const flags = Object.entries(b.flags||{}).filter(([,v])=>v)
+    .map(([k])=>({ai:'AI components',payments:'Payments',multi_tenant:'Multi-tenant',
+                  high_security:'Security / compliance',high_scalability:'High scale'}[k]||k));
+  const assumed = (st.assumed||[]);
+  return `
+  <div class="card card-pad" style="margin-bottom:14px">
+    <div class="spread" style="margin-bottom:8px">
+      <b style="font-size:12.5px">🧭 Blueprint</b>
+      <span class="chip ${CX_TONE[b.complexity]||''}">${b.complexity} project</span></div>
+    <div class="dim" style="font-size:11.5px;margin-bottom:8px">${b.complexity_note||''}</div>
+    ${(b.complexity_drivers||[]).length?`<div style="font-size:12px;line-height:1.65;margin-bottom:8px">
+      ${b.complexity_drivers.map(d=>`<div>• ${d}</div>`).join('')}</div>`:''}
+    ${flags.length?`<div class="wrap" style="margin-bottom:10px">${flags.map(f=>`<span class="chip amber">${f}</span>`).join('')}</div>`:''}
+
+    <table style="margin-bottom:10px"><tbody>
+      ${LAYERS.filter(([k])=>(st[k]||[]).length).map(([k,label])=>`<tr>
+        <td class="dim" style="width:110px;font-size:11.5px">${label}</td>
+        <td>${st[k].map(v=>`<span class="chip">${v}</span>`).join(' ')}</td></tr>`).join('')}
+    </tbody></table>
+    ${st.rationale?`<div class="dim" style="font-size:11.5px;margin-bottom:8px">${st.rationale}</div>`:''}
+    ${assumed.length?`<div style="font-size:11.5px;color:#B45309;margin-bottom:8px">
+      ⚠️ Assumed, please confirm: ${assumed.join(' · ')}</div>`:''}
+
+    ${(b.required_roles||[]).length?`
+      <div class="dim" style="font-size:11.5px;margin:10px 0 5px">Roles this delivery needs
+        — ${b.totals.headcount} people across ${b.totals.roles} designations</div>
+      <div class="wrap">${b.required_roles.map(r=>`<span class="chip blue"
+        title="${(r.why||'').replace(/"/g,'&quot;')}">${r.designation} ×${r.headcount}</span>`).join('')}</div>`:''}
+    ${(b.designations_created||[]).length?`<div class="dim" style="font-size:11px;margin-top:8px">
+      ✚ Added to the designation catalog: ${b.designations_created.join(', ')}</div>`:''}
+    ${(b.open_questions||[]).length?`<div style="font-size:11.5px;margin-top:10px">
+      <b>Open questions</b>${b.open_questions.map(q=>`<div class="dim">• ${q}</div>`).join('')}</div>`:''}
+  </div>`;
+}
+
+/* ---- stage 6: the solution architecture, settled before modules exist ---- */
+const KIND_TONE = {client:'blue', service:'violet', datastore:'green', queue:'amber',
+                   external:'red', job:'', model:'violet'};
+
+function architectureCard(p){
+  const a = p.architecture;
+  if(!a || !(a.components||[]).length) return '';
+  const flow = list => (list||[]).length
+    ? `<div class="wrap" style="align-items:center;gap:4px">${list.map((s,i)=>
+        `${i?'<span class="dim">→</span>':''}<span class="chip">${txt(s)}</span>`).join('')}</div>` : '';
+  return `
+    <div class="card card-pad" style="margin-bottom:12px">
+      <div class="spread"><b style="font-size:12.5px">🏗 Architecture</b>
+        ${a.style?`<span class="chip violet">${a.style}</span>`:''}</div>
+      ${a.style_rationale?`<div class="dim" style="font-size:11.5px;margin-top:4px">${a.style_rationale}</div>`:''}
+    </div>
+
+    <div class="sec-t">Components</div>
+    <table style="margin-bottom:14px"><thead><tr>
+      <th>Component</th><th>Kind</th><th>Technology</th><th>Responsibility</th><th>Talks to</th></tr></thead>
+      <tbody>${a.components.map(c=>`<tr>
+        <td><b>${txt(c.name)}</b></td>
+        <td><span class="chip ${KIND_TONE[c.kind]||''}">${c.kind||'service'}</span></td>
+        <td class="dim" style="font-size:11px">${txt(c.technology)||'—'}</td>
+        <td class="dim" style="font-size:11px;max-width:230px">${txt(c.responsibility)}</td>
+        <td class="dim" style="font-size:10.5px">${(c.talks_to||[]).join(', ')||'—'}</td></tr>`).join('')}
+      </tbody></table>
+
+    ${(a.data_flow||[]).length?`<div class="sec-t">Data flow</div><div style="margin-bottom:12px">${flow(a.data_flow)}</div>`:''}
+    ${(a.ai_workflow||[]).length?`<div class="sec-t">AI workflow</div><div style="margin-bottom:12px">${flow(a.ai_workflow)}</div>`:''}
+    ${(a.external_integrations||[]).length?`<div class="sec-t">External integrations</div>
+      <div class="wrap" style="margin-bottom:12px">${a.external_integrations.map(x=>`<span class="chip red">${txt(x)}</span>`).join('')}</div>`:''}
+    ${a.deployment?`<div class="sec-t">Deployment</div>
+      <div style="font-size:12px;margin-bottom:8px">${txt(a.deployment)}</div>
+      ${(a.environments||[]).length?`<div class="wrap" style="margin-bottom:12px">${a.environments.map(e=>`<span class="chip">${txt(e)}</span>`).join('')}</div>`:''}`:''}
+    ${(a.non_functional||[]).length?sec('Non-functional targets', bullets(a.non_functional), 'ul'):''}
+    ${(a.modules_without_component||[]).length?`<div class="card card-pad" style="border-color:var(--warning);margin-bottom:12px">
+      <b style="font-size:12.5px;color:#B45309">⚠️ Modules not mapped to a component</b>
+      <div class="dim" style="font-size:12px;margin-top:4px">${a.modules_without_component.join(' · ')}</div></div>`:''}`;
+}
+
+/* ---- stage 9: dependency analysis, before any task is written ---- */
+function dependencyCard(p){
+  const d = p.dependency_analysis;
+  if(!d || !(d.levels||[]).length) return '';
+  return `
+    ${(d.notes||[]).length?`<div class="card card-pad" style="margin-bottom:12px;${d.cycles.length?'border-color:var(--danger)':''}">
+      <div style="font-size:12px;line-height:1.7">${d.notes.map(n=>`<div>• ${n}</div>`).join('')}</div></div>`:''}
+
+    <div class="sec-t">Build order <span class="dim" style="font-weight:400">· everything in a level can start together</span></div>
+    <div style="margin-bottom:14px">
+      ${d.levels.map(l=>`<div class="card card-pad" style="margin-bottom:6px">
+        <div class="row" style="gap:10px;align-items:center">
+          <span class="chip ${l.can_run_in_parallel?'green':''}">Level ${l.level}</span>
+          <div class="wrap">${l.modules.map(m=>`<span class="chip blue">${m}</span>`).join('')}</div>
+          ${l.can_run_in_parallel?'<span class="dim" style="font-size:10.5px">parallel</span>':''}
+        </div></div>`).join('')}
+    </div>
+
+    ${d.critical_path.length>1?`<div class="sec-t">Critical path <span class="dim" style="font-weight:400">· what really bounds the timeline</span></div>
+      <div class="wrap" style="align-items:center;gap:4px;margin-bottom:14px">
+        ${d.critical_path.map((m,i)=>`${i?'<span class="dim">→</span>':''}<span class="chip amber">${m}</span>`).join('')}</div>`:''}
+
+    ${(d.parallel_tracks||[]).length>1?`<div class="sec-t">Independent tracks <span class="dim" style="font-weight:400">· can run on separate teams</span></div>
+      <div style="margin-bottom:14px">${d.parallel_tracks.map(t=>`
+        <div class="row" style="gap:8px;margin-bottom:5px"><span class="chip">Track ${t.track}</span>
+          <div class="wrap">${t.modules.map(m=>`<span class="chip">${m}</span>`).join('')}</div></div>`).join('')}</div>`:''}
+
+    ${(d.top_blockers||[]).length?`<div class="sec-t">Biggest blockers <span class="dim" style="font-weight:400">· a slip here hurts most</span></div>
+      <table style="margin-bottom:14px"><thead><tr><th>Module</th><th>Blocks</th><th>Downstream</th></tr></thead>
+      <tbody>${d.top_blockers.map(b=>`<tr><td><b>${b.module}</b></td>
+        <td><span class="chip ${b.blocks>=3?'red':b.blocks>=2?'amber':''}">${b.blocks}</span></td>
+        <td class="dim" style="font-size:11px">${b.blocks_modules.join(', ')}</td></tr>`).join('')}</tbody></table>`:''}
+
+    ${(d.module_dependencies||[]).length?`<div class="sec-t">Module dependencies</div>
+      <table style="margin-bottom:14px"><thead><tr><th>Module</th><th>Needs first</th><th>Why</th></tr></thead>
+      <tbody>${d.module_dependencies.map(e=>`<tr><td><b>${e.module}</b></td>
+        <td class="dim">${e.depends_on}</td><td class="dim" style="font-size:11px">${txt(e.why)}</td></tr>`).join('')}</tbody></table>`:''}
+
+    ${(d.feature_dependencies||[]).length?`<div class="sec-t">Feature dependencies</div>
+      <table style="margin-bottom:14px"><thead><tr><th>Feature</th><th>Needs first</th><th>Why</th></tr></thead>
+      <tbody>${d.feature_dependencies.map(e=>`<tr><td><b>${e.feature}</b></td>
+        <td class="dim">${e.depends_on}</td><td class="dim" style="font-size:11px">${txt(e.why)}</td></tr>`).join('')}</tbody></table>`:''}`;
+}
+
+/* =======================================================================
+   Team drill-down — click a people count to inspect every recommended person
+   ======================================================================= */
+let TEAMS = null, TD = {disc:null, q:'', sort:'score', avail:'', sen:''};
+
+const AVAIL_TONE = {'Available':'green','Partially available':'amber',
+                    'Fully allocated':'red','On leave':'red'};
+
+function loadBar(free){
+  const used = 100 - (free||0);
+  const tone = used >= 100 ? 'var(--danger)' : used >= 75 ? 'var(--warning)' : 'var(--success)';
+  return `<span class="bar" title="${used}% allocated"><i style="width:${Math.min(100,used)}%;background:${tone}"></i></span>`;
+}
+
+function empCard(e, team, isLead){
+  const skills = (e.skills||[]).slice(0,6).map(s=>
+    `<span class="chip ${(e.matched_skills||[]).some(m=>s.name.toLowerCase().includes(m))?'blue':''}"
+       title="proficiency ${s.proficiency}/5">${s.name}${s.proficiency?` L${s.proficiency}`:''}</span>`).join('');
+  return `
+  <div class="emp${isLead?' is-lead':''}">
+    <div class="spread" style="align-items:flex-start;gap:8px">
+      <div class="row" style="gap:9px;align-items:flex-start;min-width:0">
+        <div class="avatar sm">${initials(e.name)}</div>
+        <div style="min-width:0">
+          <div style="font-weight:650;font-size:12.5px">${e.name}
+            ${isLead?'<span class="chip violet" style="margin-left:5px">Lead</span>':`<span class="chip" style="margin-left:5px">${e.role_in_team||e.seniority}</span>`}</div>
+          <div class="dim" style="font-size:10.5px">${e.designation||''}${e.department?` · ${e.department}`:''} · ${e.experience_years} yrs</div>
+          ${e.manager?`<div class="dim" style="font-size:10px">Reports to ${e.manager}</div>`:''}
+        </div>
+      </div>
+      <div style="text-align:right;flex:none">
+        <div class="chip green">${(e.score||0).toFixed(2)}</div>
+        <div class="dim" style="font-size:9.5px;margin-top:2px">match</div>
+      </div>
+    </div>
+
+    <div class="row" style="gap:8px;align-items:center;margin-top:7px;flex-wrap:wrap">
+      <span class="chip ${AVAIL_TONE[e.availability]||''}">${e.availability}</span>
+      ${loadBar(e.free_pct)}
+      <span class="dim" style="font-size:10px">${e.free_pct}% free · ${e.active_projects} active · ${e.completed_projects} done</span>
+    </div>
+
+    ${skills?`<div class="wrap" style="margin-top:7px">${skills}</div>`:''}
+    ${(e.highlights||[]).length?`<div class="wrap" style="margin-top:6px">
+      ${e.highlights.map(h=>`<span class="chip ${h.includes('client')?'violet':'green'}">★ ${h}</span>`).join('')}</div>`:''}
+    ${(e.tasks||[]).length?`
+      <div style="margin-top:7px;border-top:1px solid var(--border);padding-top:6px">
+        <div class="dim" style="font-size:10px;font-weight:650;margin-bottom:3px">
+          OWNS ${e.tasks.length} TASK${e.tasks.length>1?'S':''} · ${e.task_days}d</div>
+        ${e.tasks.map(t=>`<div style="font-size:10.5px;line-height:1.6">
+          <span class="dim">${t.ref}</span> ${t.task_name}
+          <span class="dim">· ${t.estimated_days}d${t.sprint?` · S${t.sprint}`:''}${t.module?` · ${t.module}`:''}</span>
+        </div>`).join('')}
+      </div>`:''}
+
+    <div class="dim" style="font-size:10.5px;margin-top:6px;line-height:1.6">${e.why||''}</div>
+    ${(e.recent_projects||[]).length?`<div class="dim" style="font-size:10px;margin-top:4px">Recent: ${e.recent_projects.join(' · ')}</div>`:''}
+
+    <div class="pp-actions">
+      <button type="button" class="btn ghost mini" onclick="whyRanked(${e.employee_id})">Why this rank?</button>
+      ${team && !isLead ? `<button type="button" class="btn ghost mini"
+        onclick="replaceMember(${e.employee_id})">↔ Replace</button>` : ''}
+      ${team && !e.in_team ? `<button type="button" class="btn ghost mini"
+        onclick="addMember(${e.employee_id})">＋ Add to team</button>` : ''}
+    </div>
+  </div>`;
+}
+
+/* Proposals drafted before delivery teams existed have no `delivery_teams` in their
+   saved JSON. The endpoint rebuilds it on the fly, so fetch once and cache. */
+async function ensureTeams(){
+  if(TEAMS || !prop_id_for_changes) return TEAMS;
+  try{
+    const r = await fetch(`${AGENT}/proposals/${prop_id_for_changes}/teams`);
+    if(r.ok) TEAMS = await r.json();
+  }catch(e){ /* leave TEAMS null — the count stays plain text */ }
+  return TEAMS;
+}
+
+async function openTeam(disc){
+  TD = {disc, q:'', sort:'score', avail:'', sen:''};
+  $('#td-scrim').classList.add('open');
+  $('#td').classList.add('open');
+
+  if(!TEAMS){
+    $('#td').innerHTML = `<div class="td-head"><div class="spread">
+        <b style="font-size:13px">Building the team…</b>
+        <button class="btn ghost sm" onclick="closeTeam()">✕</button></div></div>
+      <div class="td-body"><div class="sk" style="height:90px;margin-bottom:8px"></div>
+        <div class="sk" style="height:90px"></div></div>`;
+    await ensureTeams();
+  }
+  const t = (TEAMS?.teams||[]).find(x=>x.discipline === disc);
+  if(!t){
+    $('#td').innerHTML = `<div class="td-head"><div class="spread">
+        <b style="font-size:13px">No team for this discipline</b>
+        <button class="btn ghost sm" onclick="closeTeam()">✕</button></div></div>
+      <div class="td-body"><div class="dim">This proposal has no ${disc} roster.
+        Regenerate the plan from the Changes tab to build one.</div></div>`;
+    return;
+  }
+  renderTeam();
+}
+function closeTeam(){ $('#td').classList.remove('open'); $('#td-scrim').classList.remove('open'); }
+
+function renderTeam(){
+  const t = (TEAMS?.teams||[]).find(x=>x.discipline === TD.disc);
+  if(!t) return;
+  const inTeam = [t.lead, ...(t.members||[])].filter(Boolean).map(m=>({...m, in_team:true}));
+  const bench  = (t.bench||[]).map(m=>({...m, in_team:false}));
+
+  const match = e => {
+    const q = TD.q.toLowerCase();
+    const hay = [e.name, e.designation, e.department, ...(e.skills||[]).map(s=>s.name)].join(' ').toLowerCase();
+    return (!q || hay.includes(q))
+      && (!TD.avail || e.availability === TD.avail)
+      && (!TD.sen   || (e.role_in_team||e.seniority) === TD.sen);
+  };
+  const SORTS = {score:(a,b)=>b.score-a.score, exp:(a,b)=>b.experience_years-a.experience_years,
+                 avail:(a,b)=>b.free_pct-a.free_pct, load:(a,b)=>a.free_pct-b.free_pct,
+                 done:(a,b)=>b.completed_projects-a.completed_projects,
+                 name:(a,b)=>a.name.localeCompare(b.name)};
+  const team = inTeam.filter(match).sort(SORTS[TD.sort]);
+  const alts = bench.filter(match).sort(SORTS[TD.sort]);
+
+  const tree = (t.hierarchy||[]).filter(h=>h.people.length).map((h,i,arr)=>{
+    const last = i === arr.length-1;
+    const src = inTeam.filter(m=>(m.role_in_team||m.seniority) === h.tier);
+    return src.map((m,j)=>{
+      const lastRow = last && j === src.length-1;
+      return `${lastRow?'└──':'├──'} ${m.name} — ${m.designation||h.tier}\n`
+           + `${lastRow?'   ':'│  '}    ${m.experience_years} yrs · ${(m.skills||[]).slice(0,3).map(s=>s.name).join(', ')||'no skills listed'}\n`
+           + `${lastRow?'':'│'}`;
+    }).join('\n');
+  }).join('\n');
+
+  $('#td').innerHTML = `
+    <div class="td-head">
+      <div class="spread">
+        <div>
+          <div style="font-size:14px;font-weight:700">${t.title}
+            <span class="dim" style="font-weight:400;font-size:12px">· ${inTeam.length} of ${t.headcount} people</span></div>
+          <div class="dim" style="font-size:11px;margin-top:2px">
+            ${(t.covers_designations||[]).join(' · ')||t.discipline}
+            ${t.totals?.short_by?` · <span style="color:var(--danger)">short by ${t.totals.short_by}</span>`:''}</div>
+        </div>
+        <button class="btn ghost sm" onclick="closeTeam()">✕</button>
+      </div>
+      <div class="td-ctl">
+        <input class="inp" style="flex:1;min-width:130px" placeholder="Search name, skill, designation…"
+               value="${TD.q}" oninput="TD.q=this.value;renderTeam();$('#td .td-ctl input').focus()">
+        <select class="inp" onchange="TD.sort=this.value;renderTeam()">
+          ${[['score','AI match score'],['exp','Experience'],['avail','Availability'],
+             ['load','Workload'],['done','Completed projects'],['name','Name']]
+            .map(([v,l])=>`<option value="${v}"${TD.sort===v?' selected':''}>${l}</option>`).join('')}
+        </select>
+        <select class="inp" onchange="TD.avail=this.value;renderTeam()">
+          <option value="">Any availability</option>
+          ${['Available','Partially available','Fully allocated','On leave']
+            .map(v=>`<option value="${v}"${TD.avail===v?' selected':''}>${v}</option>`).join('')}
+        </select>
+        <select class="inp" onchange="TD.sen=this.value;renderTeam()">
+          <option value="">Any level</option>
+          ${['Lead','Senior','Engineer','Associate','Junior']
+            .map(v=>`<option value="${v}"${TD.sen===v?' selected':''}>${v}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="td-body">
+      ${tree.trim()?`<div class="sec-t" style="margin-top:0">Hierarchy</div>
+        <div class="tree">${t.lead_title} (${inTeam.length} employees)\n${tree}</div>`:''}
+
+      <div class="sec-t">On this project
+        <span class="dim" style="font-weight:400">· ${team.length} shown · these are the people who own the ${t.discipline} tasks</span></div>
+      ${t.totals?.short_by?`<div class="card card-pad" style="border-color:var(--warning);margin-bottom:8px">
+        <b style="font-size:11.5px;color:#B45309">⚠️ ${t.totals.short_by} fewer than planned</b>
+        <div class="dim" style="font-size:10.5px;margin-top:2px">The blueprint asked for ${t.headcount};
+          ${t.totals.on_tasks} ${t.totals.on_tasks===1?'person owns':'people own'} the work.
+          Add someone from the bench, or ask for more tasks in the Changes tab.</div></div>`:''}
+      ${team.length?team.map(e=>empCard(e,t,e.employee_id===t.lead?.employee_id)).join('')
+        :'<div class="dim" style="padding:10px 0">Nobody matches those filters.</div>'}
+
+      ${alts.length?`<div class="sec-t">Eligible alternatives
+        <span class="dim" style="font-weight:400">· ${alts.length} others who could do this work</span></div>
+        ${alts.map(e=>empCard(e,t,false)).join('')}`:''}
+    </div>`;
+}
+
+function whyRanked(id){
+  const t = (TEAMS?.teams||[]).find(x=>x.discipline === TD.disc);
+  const all = [t.lead, ...(t.members||[]), ...(t.bench||[])].filter(Boolean);
+  const e = all.find(x=>x.employee_id === id); if(!e) return;
+  const better = all.filter(x=>x.score > e.score);
+  const b = e.score_breakdown||{};
+  const rows = Object.entries(b).map(([k,v])=>
+    `<tr><td class="dim">${k.replace(/_/g,' ')}</td>
+     <td style="width:120px">${loadBarScore(v)}</td><td><b>${(v||0).toFixed(2)}</b></td></tr>`).join('');
+  alertPanel(`${e.name} — rank ${all.findIndex(x=>x.employee_id===id)+1} of ${all.length}`,
+    `<table style="margin-bottom:8px"><tbody>${rows}</tbody></table>
+     <div class="dim" style="font-size:11px">${e.why||''}</div>
+     ${better.length?`<div class="dim" style="font-size:11px;margin-top:7px">
+       Ranked below ${better.slice(0,3).map(x=>`<b>${x.name}</b> (${x.score.toFixed(2)})</b>`).join(', ')}
+       — mostly on ${topGap(e, better[0])}.</div>`
+      :'<div class="dim" style="font-size:11px;margin-top:7px">Top-ranked candidate for this team.</div>'}`);
+}
+function loadBarScore(v){
+  return `<span class="bar" style="min-width:100px"><i style="width:${Math.round((v||0)*100)}%;background:var(--primary)"></i></span>`;
+}
+function topGap(a,b){
+  const ab=a.score_breakdown||{}, bb=b.score_breakdown||{};
+  let key='overall fit', gap=0;
+  Object.keys(bb).forEach(k=>{ const d=(bb[k]||0)-(ab[k]||0); if(d>gap){gap=d;key=k.replace(/_/g,' ');} });
+  return key;
+}
+function alertPanel(title, html){
+  const box = document.createElement('div');
+  box.className = 'card card-pad';
+  box.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:96;max-width:380px;box-shadow:var(--sh-4)';
+  box.innerHTML = `<div class="spread"><b style="font-size:12.5px">${title}</b>
+    <span class="lnk" onclick="this.closest('.card').remove()">close</span></div>
+    <div style="margin-top:7px;font-size:11.5px">${html}</div>`;
+  document.body.appendChild(box);
+  setTimeout(()=>box.remove(), 20000);
+}
+
+/* Swap people between the team and the bench — local to the proposal until approved. */
+function replaceMember(id){
+  const t = (TEAMS?.teams||[]).find(x=>x.discipline === TD.disc);
+  const i = (t.members||[]).findIndex(m=>m.employee_id === id);
+  if(i < 0) return;
+  const [out] = t.members.splice(i,1);
+  t.bench.unshift(out);
+  toast && toast(`${out.name} moved to the bench — pick a replacement`);
+  renderTeam();
+}
+function addMember(id){
+  const t = (TEAMS?.teams||[]).find(x=>x.discipline === TD.disc);
+  const i = (t.bench||[]).findIndex(m=>m.employee_id === id);
+  if(i < 0) return;
+  const [pick] = t.bench.splice(i,1);
+  t.members.push({...pick, role_in_team: pick.seniority});
+  toast && toast(`${pick.name} added to the ${t.title}`);
+  renderTeam();
+}
+
+/* ---- everything the user uploaded, kept and downloadable ---- */
+const DOC_ICON = {PRD:'📘', BRD:'📗', SRS:'📙', Architecture:'🏗', Notes:'📝'};
+
+function documentsCard(p){
+  const docs = p.documents || [];
+  const reqs = docs.filter(d=>!d.section), atts = docs.filter(d=>d.section);
+  if(!docs.length){
+    return `<div class="sh"><div><h3>Documents</h3>
+      <div class="sub">Requirement documents and change-request attachments.</div></div></div>
+      <div class="dim" style="padding:14px 0">No documents were uploaded with this plan.
+        You can attach files when you request changes on any section.</div>`;
+  }
+  const row = d => `
+    <tr>
+      <td style="width:26px;font-size:15px">${DOC_ICON[d.doc_type]||'📎'}</td>
+      <td><b>${d.filename}</b>
+        ${d.preview?`<div class="dim" style="font-size:9.5px;margin-top:2px;max-width:340px;
+          overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${d.preview}</div>`:''}</td>
+      <td><span class="chip ${d.readable?'blue':'amber'}">${d.doc_type||'file'}</span></td>
+      <td class="dim">${d.pages?d.pages+'p · ':''}${Math.round((d.size_bytes||0)/1024)} KB</td>
+      <td class="dim">${d.characters?Math.round(d.characters/1000)+'k chars read':'<span style="color:var(--warning)">not readable</span>'}</td>
+      <td class="dim" style="font-size:10px">${d.uploaded_by||''}<br>${fmtDate(d.uploaded_at)}</td>
+      <td><a class="lnk" href="${AGENT}${d.download_url||('/documents/'+d.document_id+'/download')}"
+             download="${d.filename}">Download</a></td>
+    </tr>`;
+  return `
+    <div class="sh"><div><h3>Documents</h3>
+      <div class="sub">Everything uploaded for this plan — the AI read these as the authoritative requirements.</div></div>
+      <span class="chip">${docs.length} file${docs.length>1?'s':''}</span></div>
+
+    ${reqs.length?`<div class="sec-t" style="margin-top:0">Requirement documents
+      <span class="dim" style="font-weight:400">· uploaded with the request</span></div>
+      <table style="margin-bottom:14px"><tbody>${reqs.map(row).join('')}</tbody></table>`:''}
+
+    ${atts.length?`<div class="sec-t">Change-request attachments</div>
+      <table style="margin-bottom:14px"><tbody>${atts.map(d=>`
+        ${row(d)}`).join('')}</tbody></table>
+      <div class="dim" style="font-size:10.5px">Attached while requesting changes to:
+        ${[...new Set(atts.map(d=>SECTIONS[d.section]?.label||d.section))].join(', ')}</div>`:''}
+
+    ${docs.some(d=>!d.readable)?`<div class="card card-pad" style="border-color:var(--warning);margin-top:10px">
+      <b style="font-size:11.5px;color:#B45309">⚠️ Some files could not be read</b>
+      <div class="dim" style="font-size:10.5px;margin-top:2px">Scanned images or unsupported formats —
+        the plan did not use their contents. Re-upload as text-based PDF or DOCX.</div></div>`:''}`;
+}
+
+/* ---- milestones, as checkable delivery points rather than labels ---- */
+function milestoneCard(p){
+  const mp = p.milestone_plan;
+  const raw = p.milestones || [];
+  if(!mp && !raw.length) return '';
+
+  // older proposals have only the declared milestones — still render them
+  if(!mp || !(mp.milestones||[]).length){
+    return `<div class="sec-t">Milestones</div>
+      <table style="margin-bottom:14px"><thead><tr>
+        <th>Milestone</th><th>Week</th><th>Date</th><th>Deliverables</th></tr></thead>
+      <tbody>${raw.map(m=>`<tr><td><b>${txt(m.name)}</b></td><td>W${m.week}</td>
+        <td class="dim">${fmtDate(m.date)}</td><td class="dim">${txt(m.deliverables)}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+
+  const ms = mp.milestones, atRisk = mp.totals.at_risk;
+  return `
+    <div class="sec-t">Milestones
+      <span class="dim" style="font-weight:400">· ${mp.totals.milestones} across the timeline${atRisk?` · ${atRisk} at risk`:''}</span></div>
+
+    ${atRisk?`<div class="card card-pad" style="border-color:var(--warning);margin-bottom:10px">
+      <b style="font-size:12px;color:#B45309">⚠️ ${atRisk} milestone${atRisk>1?'s are':' is'} at risk</b>
+      <div class="dim" style="font-size:11px;margin-top:3px">Unstaffed work, outside dependencies, or more due than the team can deliver by that date.</div></div>`:''}
+
+    <table style="margin-bottom:12px"><thead><tr>
+      <th>Milestone</th><th>Week</th><th>Date</th><th>Sprint</th><th>Tasks</th>
+      <th>Effort</th><th>Modules</th><th>Status</th></tr></thead>
+      <tbody>${ms.map(m=>`<tr>
+        <td><b>${txt(m.name)}</b>
+          ${(m.deliverables||[]).length?`<div class="dim" style="font-size:9.5px;margin-top:2px">${txt(m.deliverables)}</div>`:''}</td>
+        <td class="dim">W${m.week}</td>
+        <td class="dim">${fmtDate(m.date)}</td>
+        <td class="dim">${m.sprint?('S'+m.sprint):'—'}</td>
+        <td class="dim" title="${(m.task_refs||[]).join(', ')}">${m.task_count}</td>
+        <td class="dim">${m.person_days}d<div style="font-size:9.5px">of ${m.capacity_by_then}d cap</div></td>
+        <td class="dim" style="font-size:10px;max-width:130px">${(m.modules||[]).join(', ')||'—'}</td>
+        <td>${m.status==='at risk'
+              ? `<span class="chip red" title="${(m.risks||[]).join(' · ').replace(/"/g,'&quot;')}">at risk</span>`
+              : '<span class="chip green">on track</span>'}</td></tr>`).join('')}
+      </tbody></table>
+
+    ${ms.some(m=>m.risks.length)?`
+      <div class="pp-actions" style="margin-bottom:8px">
+        <button type="button" class="btn ghost mini" onclick="foldAll('#pp-milestones',true)">Expand all</button>
+        <button type="button" class="btn ghost mini" onclick="foldAll('#pp-milestones',false)">Collapse all</button></div>
+      ${ms.filter(m=>m.risks.length).map(m=>`
+        <details class="fold">
+          <summary><span class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+            <b class="fold-t">${txt(m.name)}</b><span class="chip red">${m.risks.length} issue${m.risks.length>1?'s':''}</span>
+            <span class="dim" style="font-size:10.5px">${fmtDate(m.date)}</span></span></summary>
+          <div class="fold-in">
+            <div style="font-size:11px;line-height:1.7">${m.risks.map(r=>`<div>• ${r}</div>`).join('')}</div>
+            ${(m.owners||[]).length?`<div class="dim" style="font-size:10.5px;margin-top:5px">Owners: ${m.owners.join(', ')}</div>`:''}
+            <div class="pp-actions">
+              <button type="button" class="btn ghost mini"
+                onclick="askChange('the ${String(m.name).replace(/'/g,"\\'")} milestone')">✏️ Request changes</button></div>
+          </div>
+        </details>`).join('')}`:''}
+
+    ${(mp.unassigned_tasks||[]).length?`<div class="dim" style="font-size:10.5px;margin-top:8px">
+      Not tied to any milestone: ${mp.unassigned_tasks.join(', ')}</div>`:''}`;
+}
+
+/* ---- what this plan cost to generate ---- */
+function usageCard(p){
+  const u = p.ai_usage;
+  if(!u || !u.calls) return '';
+  const k = n => n >= 1000 ? (n/1000).toFixed(1) + 'k' : String(n);
+  return `
+    <div class="card card-pad" style="margin-bottom:12px">
+      <div class="spread" style="flex-wrap:wrap;gap:8px">
+        <b style="font-size:12.5px">🪙 AI usage for this plan</b>
+        <div class="wrap">
+          <span class="chip">${u.calls} call${u.calls>1?'s':''}</span>
+          <span class="chip blue">${k(u.total_tokens)} tokens</span>
+          <span class="chip green">${u.cost_display}</span>
+        </div>
+      </div>
+      <div class="dim" style="font-size:11px;margin-top:6px">
+        ${k(u.input_tokens)} in · ${k(u.output_tokens)} out${u.cached_tokens?` · ${k(u.cached_tokens)} cached`:''}${u.reasoning_tokens?` · ${k(u.reasoning_tokens)} reasoning`:''}
+        ${(u.models||[]).length?` · ${u.models.join(', ')}`:''}</div>
+      ${(u.by_step||[]).length>1?`<table style="margin-top:8px"><thead><tr>
+        <th>Step</th><th>Calls</th><th>In</th><th>Out</th><th>Cost</th></tr></thead>
+        <tbody>${u.by_step.map(s=>`<tr><td class="dim" style="font-size:11px">${s.step}</td>
+          <td class="dim">${s.calls}</td><td class="dim">${k(s.input_tokens)}</td>
+          <td class="dim">${k(s.output_tokens)}</td>
+          <td><b>$${s.cost_usd.toFixed(4)}</b></td></tr>`).join('')}</tbody></table>`:''}
+    </div>`;
+}
+
+/* ---- steps 6-9 and 15: the leadership slate ---- */
+function leadershipCard(p){
+  const L = p.leadership;
+  if(!L) return '';
+  const rows = [];
+  for(const key of ['business_analyst','delivery_manager','project_manager','solution_architect']){
+    const post = L.posts[key]; if(!post) continue;
+    const s = post.selected;
+    if(!s && post.required === false){
+      rows.push(`<tr><td><b>${post.title}</b></td><td colspan="4" class="dim">${post.note||'not required'}</td></tr>`);
+      continue;
+    }
+    if(!s){
+      rows.push(`<tr><td><b>${post.title}</b></td><td colspan="4" style="color:var(--danger)">
+        ${post.note||'no suitable candidate available'}</td></tr>`);
+      continue;
+    }
+    rows.push(`<tr>
+      <td><b>${post.title}</b>${s.source==='user-selected'?'<div class="chip violet" style="font-size:9px;margin-top:3px">your choice</div>':''}</td>
+      <td><div class="row" style="gap:6px"><div class="avatar sm">${initials(s.name)}</div>
+        <div><div style="font-size:12px">${s.name}</div>
+          <div class="dim" style="font-size:10px">${s.designation||''}</div></div></div></td>
+      <td class="dim" style="font-size:10.5px">${s.free_pct}% free<br>${s.active_projects} active</td>
+      <td class="dim" style="font-size:10.5px;max-width:230px">${s.why||''}</td>
+      <td>${(s.warnings||[]).length?`<span class="chip amber" title="${s.warnings.join(' · ')}">⚠ ${s.warnings.length}</span>`:`<span class="chip green">${(s.score||0).toFixed(2)}</span>`}
+        ${(post.alternatives||[]).length?`<div class="dim" style="font-size:9.5px;margin-top:3px"
+          title="${post.alternatives.map(a=>`${a.name} (${a.score})`).join(' · ')}">+${post.alternatives.length} alt</div>`:''}</td></tr>`);
+  }
+  for(const l of (L.team_leads||[])){
+    const s = l.selected;
+    rows.push(`<tr>
+      <td><b>${l.title || (l.discipline||'').replace(/\b\w/g,c=>c.toUpperCase()) + ' Lead'}</b>
+          <div style="font-size:10px;margin-top:2px">
+            <span class="lnk" onclick="openTeam('${l.discipline}')"
+                  title="See every person who owns work in this team">${l.leads_headcount} people ›</span></div></td>
+      <td><div class="row" style="gap:6px"><div class="avatar sm">${initials(s.name)}</div>
+        <div><div style="font-size:12px">${s.name}</div>
+          <div class="dim" style="font-size:10px">${s.designation||''}</div></div></div></td>
+      <td class="dim" style="font-size:10.5px">${s.free_pct}% free</td>
+      <td class="dim" style="font-size:10.5px;max-width:230px">${s.why||''}</td>
+      <td><span class="chip">${(s.score||0).toFixed(2)}</span></td></tr>`);
+  }
+  if(!rows.length) return '';
+  const unfilled = (L.summary||{}).unfilled || [];
+  return `
+    <div class="sec-t">Leadership &amp; team leads
+      <span class="dim" style="font-weight:400">· scored on skills, role fit, domain, past projects, availability, workload, leave, performance and continuity</span></div>
+    <table style="margin-bottom:14px"><thead><tr>
+      <th>Post</th><th>Recommended</th><th>Load</th><th>Why this person</th><th>Score</th></tr></thead>
+      <tbody>${rows.join('')}</tbody></table>
+    ${unfilled.length?`<div class="card card-pad" style="border-color:var(--warning);margin-bottom:14px">
+      <b style="font-size:12.5px;color:#B45309">⚠️ Unfilled: ${unfilled.join(', ')}</b>
+      <div class="dim" style="font-size:12px;margin-top:4px">Nobody active holds a suitable designation.
+        Hire, reassign, or ask for changes.</div></div>`:''}`;
+}
+
+/* ---- steps 10-11: modules → features, and whether tasks cover them ---- */
+function modulesCard(p){
+  const c = p.coverage;
+  if(!c || !(c.modules||[]).length) return '';
+  const gaps = c.uncovered_features || [];
+  return `
+    <div class="sec-t">Modules &amp; features
+      <span class="dim" style="font-weight:400">· ${c.features_covered}/${c.features_total} features have tasks
+      ${c.coverage_pct!=null?`(${c.coverage_pct}%)`:''}</span></div>
+    ${gaps.length?`<div class="card card-pad" style="border-color:var(--warning);margin-bottom:10px">
+      <b style="font-size:12.5px;color:#B45309">⚠️ ${gaps.length} feature(s) have no task yet</b>
+      <div class="dim" style="font-size:12px;margin-top:4px">${gaps.join(' · ')}</div></div>`:''}
+    <div class="pp-actions" style="margin-bottom:8px">
+      <button type="button" class="btn ghost mini" onclick="foldAll('#pp-scope',true)">Expand all</button>
+      <button type="button" class="btn ghost mini" onclick="foldAll('#pp-scope',false)">Collapse all</button>
+    </div>
+    <div style="margin-bottom:14px">
+      ${c.modules.map(m=>{
+        const missing = m.features.filter(f=>!f.covered).length;
+        return `
+        <details class="fold"${missing?' open':''}>
+          <summary>
+            <span class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+              <b class="fold-t">${m.name}</b>
+              <span class="chip">${m.task_count} task${m.task_count===1?'':'s'}</span>
+              <span class="chip ${missing?'red':'green'}">${m.features.length-missing}/${m.features.length} covered</span>
+              ${m.purpose?`<span class="dim" style="font-size:10.5px">· ${m.purpose}</span>`:''}
+            </span>
+          </summary>
+          <div class="fold-in">
+            <div class="wrap">
+              ${m.features.map(f=>`<span class="chip ${f.covered?'green':'red'}"
+                title="${f.covered?`tasks: ${f.task_refs.join(', ')}`:'no task covers this yet'}${(f.required_roles||[]).length?` — needs ${f.required_roles.join(', ')}`:''}">
+                ${f.covered?'✓':'✕'} ${txt(f.name)}</span>`).join('')}
+            </div>
+            ${missing?`<div class="pp-actions">
+              <button type="button" class="btn ghost mini"
+                onclick="openChange('modules','Add tasks covering the ${missing} uncovered feature${missing>1?'s':''} in the ${String(m.name).replace(/'/g,"\\'")} module: ')">➕ Cover the ${missing} missing feature${missing>1?'s':''}</button>
+            </div>`:''}
+          </div>
+        </details>`;}).join('')}
+    </div>`;
+}
+
+/* ---- step 17: the sprint board ---- */
+function sprintCard(p, proposalId){
+  const sp = p.sprint_plan;
+  if(!sp || !(sp.sprints||[]).length) return '';
+  const L = p.sprint_length || {};
+  const opts = [[7,'1 week'],[14,'2 weeks'],[21,'3 weeks'],[30,'1 month']];
+  return `
+    <div class="sec-t">Sprint plan
+      <span class="dim" style="font-weight:400">· ${sp.totals.sprints} sprints of ${sp.sprint_days} days ·
+      ${sp.capacity_per_sprint} person-days capacity each at the ${sp.utilisation_cap_pct}% cap</span></div>
+
+    <div class="card card-pad" style="margin-bottom:10px">
+      <div class="spread" style="flex-wrap:wrap;gap:8px">
+        <div style="font-size:12.5px">
+          <b>${L.source === 'user' ? 'Sprint length set by you' : 'Sprint length chosen by AI'}:
+             ${L.label || sp.sprint_days + ' days'}</b>
+          ${L.source === 'user' && L.ai_suggested && L.ai_suggested !== sp.sprint_days
+            ? `<span class="dim"> · AI suggested ${L.ai_suggested} days</span>` : ''}
+        </div>
+        ${proposalId ? `<div class="row" style="gap:6px">
+          <span class="dim" style="font-size:11px">Change to</span>
+          <select class="inp" id="sp-len" style="height:28px;font-size:12px;width:auto"
+                  onchange="replanSprints(${proposalId}, this.value)">
+            ${opts.map(([v,l])=>`<option value="${v}"${v===sp.sprint_days?' selected':''}>${l}</option>`).join('')}
+          </select></div>` : ''}
+      </div>
+      ${(L.reasons||[]).length ? `<div class="dim" style="font-size:11px;line-height:1.6;margin-top:6px">
+        Based on ${L.inputs ? `${L.inputs.tasks} tasks · ${L.inputs.person_days} person-days · team of ${L.inputs.team_size} · ${L.inputs.complexity}` : ''}
+        <div style="margin-top:3px">${L.reasons.map(r=>`• ${r}`).join('  ')}</div></div>` : ''}
+    </div>
+
+    ${(sp.warnings||[]).length?`<div class="card card-pad" style="border-color:var(--warning);margin-bottom:10px">
+      <b style="font-size:12.5px;color:#B45309">⚠️ Capacity warnings</b>
+      <div style="font-size:12px;line-height:1.65;margin-top:4px">
+        ${sp.warnings.map(w=>`<div class="dim">• ${w}</div>`).join('')}</div></div>`:''}
+    <div class="pp-actions" style="margin-bottom:8px">
+      <button type="button" class="btn ghost mini" onclick="foldAll('#pp-sprints',true)">Expand all</button>
+      <button type="button" class="btn ghost mini" onclick="foldAll('#pp-sprints',false)">Collapse all</button>
+    </div>
+    <div style="margin-bottom:14px">
+      ${sp.sprints.map((s,i)=>`
+        <details class="fold"${i?'':' open'} style="${s.over_capacity?'border-color:var(--warning)':''}">
+          <summary>
+            <span class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+              <b class="fold-t">${s.name}</b>
+              <span class="dim" style="font-size:10.5px">${fmtDate(s.start_date)} → ${fmtDate(s.end_date)}</span>
+              <span class="chip">${s.task_count} tasks</span>
+              <span class="chip ${s.over_capacity?'red':s.utilisation_pct>=70?'amber':'green'}">${s.utilisation_pct}%</span>
+              ${s.goal?`<span class="dim" style="font-size:10.5px">· ${s.goal}</span>`:''}
+            </span>
+          </summary>
+          <div class="fold-in">
+            <div class="dim" style="font-size:10.5px;margin-bottom:5px">
+              ${s.person_days} of ${s.capacity_person_days} person-days${(s.people||[]).length?` · ${s.people.join(', ')}`:''}</div>
+            <table><tbody>
+              ${s.tasks.map(t=>`<tr>
+                <td class="dim" style="width:34px">${t.ref}</td>
+                <td>${t.task_name}
+                  ${t.feature?`<div class="dim" style="font-size:9.5px">${t.module||''} › ${t.feature}</div>`:''}</td>
+                <td style="width:62px">${pill(t.priority)}</td>
+                <td class="dim" style="width:36px">${t.estimated_days}d</td>
+                <td class="dim" style="width:110px">${t.assignee||'<span style="color:var(--danger)">unstaffed</span>'}</td>
+                <td class="dim" style="width:60px;font-size:9.5px">${(t.depends_on||[]).join(', ')||''}</td></tr>`).join('')}
+            </tbody></table>
+          </div>
+        </details>`).join('')}
+    </div>`;
+}
+
+/* Open or close every collapsible block in a pane at once. */
+function foldAll(sel, open){
+  document.querySelectorAll(`${sel} .fold`).forEach(d=>{ d.open = open; });
+}
+
+/* =======================================================================
+   Per-section review — every AI-generated section is approved, commented on
+   and regenerated on its own. Feedback rebuilds ONLY that section.
+   ======================================================================= */
+let prop_id_for_changes = null, SECTIONS = {}, CP_FILES = [], CP_DRAFTS = {}, CP_KEY = null;
+
+const ST_LABEL = {approved:'Approved', pending:'Pending review', 'changes requested':'Changes requested'};
+const ST_CLASS = {approved:'approved', pending:'pending', 'changes requested':'changes'};
+
+/* Header shown at the top of every section pane. */
+function sectionHead(key, title, desc){
+  const s = SECTIONS[key];
+  if(!s) return `<div class="sh"><div><h3>${title}</h3>
+    <div class="sub">${desc||''}</div></div></div>`;
+  const st = s.status || 'pending';
+  return `
+    <div class="sh">
+      <div>
+        <h3>${title} <span class="ai-badge">✦ AI generated</span>
+          ${s.version>1?`<span class="chip">v${s.version}</span>`:''}</h3>
+        <div class="sub">${desc||''}</div>
+      </div>
+      <div class="row" style="gap:6px;flex:none">
+        <span class="st ${ST_CLASS[st]}">${st==='approved'?'✓':st==='changes requested'?'!':'○'} ${ST_LABEL[st]}</span>
+      </div>
+    </div>`;
+}
+
+/* Actions pinned to the bottom of every section pane. */
+function sectionActions(key){
+  const s = SECTIONS[key];
+  if(!s || !prop_id_for_changes) return '';
+  const done = s.status === 'approved';
+  return `
+    <div class="sh-act">
+      <button type="button" class="btn ghost sm" onclick="openChange('${key}')">💬 Request changes</button>
+      <button type="button" class="btn ${done?'ghost':''} sm" onclick="approveSection('${key}')"
+        ${done?'disabled style="opacity:.55"':''}>${done?'✓ Approved':'Approve section'}</button>
+      ${(s.history||[]).length>1?`<button type="button" class="btn ghost sm"
+        onclick="openChange('${key}')">History (${s.history.length})</button>`:''}
+    </div>`;
+}
+
+/* Starting points for feedback, specific to the entity being changed. */
+const SUGGEST = {
+  overview:     ['Shorten the duration to 6 months', 'Make the objectives measurable',
+                 'Rewrite the summary for a client audience', 'Raise the priority to High'],
+  blueprint:    ['Use a different backend stack', 'Simplify — this is not Enterprise',
+                 'Add the integrations we already own', 'Confirm the assumed choices'],
+  architecture: ['Split this into microservices', 'Use a managed database instead',
+                 'Add a caching layer', 'Deploy to Kubernetes instead'],
+  dependencies: ['Reduce coupling between modules', 'Let more modules run in parallel',
+                 'Auth should not block everything'],
+  milestones:   ['Add a mid-project checkpoint', 'Move the beta two weeks earlier',
+                 'Fewer, bigger milestones', 'Tie each milestone to a demo'],
+  team:         ['Use a smaller team', 'Add a dedicated QA lead',
+                 'Pick people with more availability', 'Prefer people who know this client'],
+  modules:      ['Split the largest module', 'Merge the small modules',
+                 'Add an admin module', 'Cover the missing features'],
+  tasks:        ['Split the backend work into smaller tasks', 'Add a dedicated QA phase',
+                 'Add more documentation tasks', 'Reduce the timeline to 6 weeks',
+                 'Assign different employees'],
+  sprints:      ['Use 1 week sprints', 'Use 3 week sprints',
+                 'Balance the load across sprints', 'Front-load the risky work'],
+  risks:        ['Add security and compliance risks', 'Add mitigation for each risk',
+                 'Be more specific — these are generic', 'Add dependency risks'],
+};
+
+function addSuggestion(text){
+  const box = $('#cp-fb'); if(!box) return;
+  const cur = box.value.trim();
+  box.value = cur ? cur.replace(/[.\s]*$/, '') + '. ' + text : text;
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+}
+
+/* Every version change across every entity — by the AI or by a person. */
+const ACTION_ICON = {generated:'✦', regenerated:'↻', approved:'✓',
+                     'changes requested':'!', pending:'○', edited:'✎'};
+
+function historyCard(p){
+  const secs = p.sections || {};
+  const events = [];
+  for(const [key, s] of Object.entries(secs)){
+    for(const h of (s.history||[])){
+      events.push({...h, key, label: s.label || key});
+    }
+  }
+  events.sort((a,b)=> String(b.at||'').localeCompare(String(a.at||'')));
+
+  if(!events.length){
+    return `<div class="sec-t" style="margin-top:0">Change history</div>
+      <div class="dim" style="padding:12px 0">Nothing has changed yet. Use
+        <b>Request changes</b> on any section and every version will be recorded here.</div>`;
+  }
+
+  const byUser = events.filter(e=>e.by && e.by !== 'AI').length;
+  const versions = Object.values(secs).reduce((n,s)=>n + Math.max(0,(s.version||1)-1), 0);
+
+  return `
+    <div class="sec-t" style="margin-top:0">Change history
+      <span class="dim" style="font-weight:400">· every version of every section, newest first</span></div>
+
+    <div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px">
+      <div class="kpi"><div class="val">${events.length}</div><div class="lbl">Events</div></div>
+      <div class="kpi"><div class="val">${versions}</div><div class="lbl">Version bumps</div></div>
+      <div class="kpi"><div class="val">${byUser}</div><div class="lbl">By a person</div></div>
+      <div class="kpi"><div class="val">${events.length-byUser}</div><div class="lbl">By the AI</div></div>
+    </div>
+
+    <table style="margin-bottom:14px"><thead><tr>
+      <th>When</th><th>Section</th><th>Version</th><th>Who</th><th>What changed</th><th>Result</th></tr></thead>
+      <tbody>${events.map(e=>`<tr>
+        <td class="dim" style="white-space:nowrap">${fmtDate(e.at)}</td>
+        <td><b>${e.label}</b></td>
+        <td><span class="chip">v${e.version}</span></td>
+        <td>${e.by === 'AI'
+              ? '<span class="chip violet">✦ AI</span>'
+              : `<span class="chip blue">${e.by}</span>`}</td>
+        <td style="max-width:300px">
+          <div>${ACTION_ICON[e.action]||'·'} ${txt(e.note) || e.action}</div>
+          ${(e.changed||[]).length?`<div class="dim" style="font-size:9.5px;margin-top:2px">updated: ${e.changed.join(', ')}</div>`:''}
+          ${(e.attachments||[]).length?`<div class="dim" style="font-size:9.5px">📎 ${e.attachments.length} attachment(s)</div>`:''}
+        </td>
+        <td><span class="chip ${ST_CLASS[e.status]||''}">${ST_LABEL[e.status]||e.status||'—'}</span></td>
+      </tr>`).join('')}
+      </tbody></table>
+
+    <div class="dim" style="font-size:11px">
+      To change something, open the section and use <b>Request changes</b> —
+      the AI rebuilds only that section and the new version lands here.</div>`;
+}
+
+function openChange(key, prefill){
+  const s = SECTIONS[key] || {label:key, history:[]};
+  if(CP_KEY && CP_KEY !== key){                 // keep the draft for the section we are leaving
+    const old = $('#cp-fb');
+    if(old) CP_DRAFTS[CP_KEY] = old.value;
+  }
+  CP_KEY = key;
+  CP_FILES = [];
+  prefill = prefill || CP_DRAFTS[key] || '';
+  let panel = $('#cp');
+  if(!panel){
+    panel = document.createElement('div');
+    panel.className = 'cp'; panel.id = 'cp';
+    $('#modal').style.position = 'relative';
+    $('#modal').appendChild(panel);
+    $('.pp-body').style.paddingRight = '346px';
+  }
+  panel.innerHTML = `
+    <div class="spread" style="margin-bottom:9px">
+      <b style="font-size:13px">Request changes</b>
+      <span class="lnk" onclick="closeChange()">✕</span></div>
+    <div class="dim" style="font-size:11px;margin-bottom:6px">Add your feedback for <b>${s.label||key}</b></div>
+    <textarea id="cp-fb" placeholder="e.g. Please shorten the project duration to 6 months and update the timeline accordingly.">${prefill||''}</textarea>
+
+    ${(SUGGEST[key]||[]).length?`
+      <div class="dim" style="font-size:10.5px;margin:8px 0 4px">Suggestions — click to add</div>
+      <div class="wrap">${SUGGEST[key].map(t=>`<button type="button" class="chip"
+        style="cursor:pointer;border:1px solid var(--border);text-align:left"
+        onclick="addSuggestion(this.textContent)">${t}</button>`).join('')}</div>`:''}
+
+    <div class="dim" style="font-size:11px;margin:10px 0 0">Add attachments (optional)</div>
+    <div class="cp-drop" onclick="$('#cp-file').click()">
+      📎 <span class="lnk">Click to upload</span> or drag and drop
+      <div class="dim" style="font-size:10px">PDF, DOCX, XLSX up to 10MB</div>
+      <input type="file" id="cp-file" multiple style="display:none"
+             accept=".pdf,.docx,.txt,.md,.csv,.json,.xlsx">
+    </div>
+    <div id="cp-files" class="wrap" style="margin-top:6px"></div>
+
+    <button class="btn" id="cp-send" style="width:100%;margin-top:10px"
+            onclick="submitChange('${key}')">Submit request</button>
+    <div class="dim" style="font-size:10.5px;margin-top:6px;text-align:center">
+      Only <b>${s.label||key}</b> is regenerated — the rest of the plan is untouched.</div>
+
+    <div style="margin-top:14px">
+      <b style="font-size:12px">Change history (${(s.history||[]).length})</b>
+      ${(s.history||[]).slice().reverse().map(h=>`
+        <div class="hist">
+          <div class="spread">
+            <span><span class="chip">v${h.version}</span>
+              <b style="margin-left:4px">${h.by==='AI'?'AI generated':'Requested by '+h.by}</b></span>
+            <span class="chip ${ST_CLASS[h.status]||''}">${ST_LABEL[h.status]||h.action}</span></div>
+          <div class="dim" style="font-size:10px;margin-top:2px">${fmtDate(h.at)}</div>
+          ${h.note?`<div style="margin-top:4px">${h.note}</div>`:''}
+          ${(h.changed||[]).length?`<div class="dim" style="font-size:10px;margin-top:3px">updated: ${h.changed.join(', ')}</div>`:''}
+        </div>`).join('')}
+    </div>`;
+  $('#cp-file').onchange = e => uploadChangeFiles(e.target.files);
+  $('#cp-fb').oninput = e => { CP_DRAFTS[key] = e.target.value; };
+  $('#cp-fb').focus();
+}
+
+function closeChange(){
+  const p = $('#cp'), box = $('#cp-fb');
+  if(box && CP_KEY) CP_DRAFTS[CP_KEY] = box.value;
+  CP_KEY = null;
+  if(p) p.remove();
+  const b = $('.pp-body'); if(b) b.style.paddingRight = '8px';
+}
+
+async function uploadChangeFiles(files){
+  const list = $('#cp-files');
+  for(const f of files){
+    const chip = document.createElement('span');
+    chip.className = 'chip'; chip.textContent = `⏳ ${f.name}`;
+    list.appendChild(chip);
+    try{
+      const fd = new FormData();
+      fd.append('file', f); fd.append('username', user());
+      fd.append('proposal_id', prop_id_for_changes);
+      const r = await fetch(`${AGENT}/documents/upload`, {method:'POST', body: fd});
+      if(!r.ok) throw new Error('upload failed');
+      const doc = await r.json();
+      CP_FILES.push(doc.document_id);
+      chip.className = 'chip green'; chip.textContent = `✓ ${f.name}`;
+    }catch(err){ chip.className = 'chip red'; chip.textContent = `✕ ${f.name}`; }
+  }
+}
+
+async function submitChange(key){
+  const fb = ($('#cp-fb').value||'').trim();
+  if(!fb){ $('#cp-fb').focus(); return; }
+  const btn = $('#cp-send');
+  btn.disabled = true; btn.textContent = 'Regenerating this section…';
+  try{
+    const r = await fetch(`${AGENT}/proposals/${prop_id_for_changes}/sections/${key}/request-change`,
+      {method:'POST', headers:{'Content-Type':'application/json'},
+       body: JSON.stringify({feedback: fb, username: user(), attachment_ids: CP_FILES})});
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || 'could not regenerate');
+    const out = await r.json();
+    delete CP_DRAFTS[key];
+    closeChange();
+    const full = await (await fetch(`${AGENT}/proposals/${prop_id_for_changes}`)).json();
+    const tab = ppCurrent();
+    renderProposal(full);
+    ppTab(tab);
+    toast && toast(`${SECTIONS[key]?.label||key} regenerated${(out.changed||[]).length?' — '+out.changed.join(', '):''}`);
+  }catch(err){
+    btn.disabled = false; btn.textContent = 'Submit request';
+    alert('Could not regenerate that section: ' + err.message);
+  }
+}
+
+async function approveSection(key){
+  try{
+    const r = await fetch(`${AGENT}/proposals/${prop_id_for_changes}/sections/${key}/approve`,
+      {method:'POST', headers:{'Content-Type':'application/json'},
+       body: JSON.stringify({username: user()})});
+    if(!r.ok) throw new Error('could not approve');
+    const out = await r.json();
+    if(SECTIONS[key]){ SECTIONS[key].status = 'approved'; SECTIONS[key].history = out.history; }
+    const tab = ppCurrent();
+    const full = await (await fetch(`${AGENT}/proposals/${prop_id_for_changes}`)).json();
+    renderProposal(full); ppTab(tab);
+    toast && toast(`${out.summary.approved}/${out.summary.total} sections approved`);
+  }catch(err){ alert(err.message); }
+}
+
+function ppCurrent(){
+  const on = document.querySelector('.pp-tab.on');
+  return on ? on.dataset.pane : 'overview';
+}
+
+/* Re-lay the sprints at a different cadence. Tasks, estimates and staffing stay put. */
+async function replanSprints(proposalId, days){
+  const sel = $('#sp-len');
+  if(sel){ sel.disabled = true; }
+  try{
+    const r = await fetch(`${AGENT}/proposals/${proposalId}/sprints`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({sprint_days: +days, username: user()})});
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || 'could not re-plan');
+    const full = await (await fetch(`${AGENT}/proposals/${proposalId}`)).json();
+    renderProposal(full);
+    toast && toast(`Sprints re-planned at ${days} days`);
+  }catch(err){
+    if(sel){ sel.disabled = false; }
+    alert('Could not re-plan the sprints: ' + err.message);
+  }
+}
+
 function renderProposal(prop){
   const p = prop.proposal, t = p.totals, tl = p.timeline;
   const phases = [...new Set(p.tasks.map(x=>x.phase).filter(Boolean))];
   const unstaffed = p.tasks.filter(x=>!(x.recommended_assignee||{}).employee_id);
   const people = [...new Set(p.tasks.map(x=>(x.recommended_assignee||{}).name).filter(Boolean))];
 
-  $('#modal').style.maxWidth = '920px';
+  prop_id_for_changes = prop.proposal_id;
+  TEAMS = p.delivery_teams || null;
+  SECTIONS = p.sections || {};
+  CP_KEY = null;
+  if(!TEAMS) setTimeout(ensureTeams, 0);   // older drafts: warm the cache in the background
+  const gaps = ((p.coverage||{}).uncovered_features||[]).length;
+  const tabs = [
+    ['overview',  'Overview',        ''],
+    ['blueprint', 'Blueprint',       p.blueprint ? '' : 'hide'],
+    ['arch',      'Architecture',    (p.architecture||{}).components ? '' : 'hide'],
+    ['deps',      'Dependencies',    (p.dependency_analysis||{}).levels ? '' : 'hide'],
+    ['milestones','Milestones',      (p.milestones||[]).length ? String((p.milestones||[]).length) : 'hide'],
+    ['team',      'Team',            p.leadership ? '' : 'hide'],
+    ['scope',     'Modules',         p.coverage ? (gaps ? String(gaps) : '') : 'hide'],
+    ['tasks',     'Tasks',           String((p.tasks||[]).length)],
+    ['sprints',   'Sprints',         p.sprint_plan ? String((p.sprint_plan.sprints||[]).length) : 'hide'],
+    ['risks',     'Risks',           String((p.risks||[]).length || '')],
+    ['docs',      'Documents',       (p.documents||[]).length ? String((p.documents||[]).length) : ''],
+    ['changes',   'Change history',  ''],
+  ].filter(x=>x[2] !== 'hide');
+
+  $('#modal').style.maxWidth = '1040px';
   openModal(`
     <div class="spread" style="margin-bottom:4px">
       <h2 style="margin:0">📋 Proposed plan — review before anything is created</h2>
       <span class="chip amber">Proposal #${prop.proposal_id} · v${prop.version}</span></div>
-    <div class="dim" style="font-size:12.5px;margin-bottom:16px">
+    <div class="dim" style="font-size:12.5px;margin-bottom:12px">
       Nothing has been created yet. Approve to build it, request changes, hold, or reject.</div>
 
-    <div style="max-height:56vh;overflow:auto;padding-right:6px">
+    <div class="pp-shell">
+      <nav class="pp-nav">
+        ${tabs.map(([id,label,badge],i)=>`
+          <button type="button" class="pp-tab${i?'':' on'}" data-pane="${id}" onclick="ppTab('${id}')">
+            <span>${label}</span>${badge?`<span class="pp-badge">${badge}</span>`:''}</button>`).join('')}
+      </nav>
+      <div class="pp-body">
+
+      <section class="pp-pane on" id="pp-overview">
+      ${sectionHead('overview','Overview','Project summary, objectives, timeline and key details.')}
       <div class="card card-pad" style="margin-bottom:14px">
         <div style="font-size:16px;font-weight:700;letter-spacing:-.3px">${p.project_name}</div>
         <div class="muted" style="font-size:12.8px;line-height:1.6;margin-top:5px">${p.description}</div>
         <div class="wrap" style="margin-top:10px">
           ${pill(p.priority)}<span class="chip">${fmtDate(tl.start_date)} → ${fmtDate(tl.end_date)}</span>
           <span class="chip">${tl.weeks} weeks</span>${prop.client_name?`<span class="chip blue">${prop.client_name}</span>`:''}
+          ${p.project_type?`<span class="chip violet" title="${(p.blueprint||{}).project_type_rationale||''}">${p.project_type}</span>`:''}
+          ${p.complexity?`<span class="chip ${CX_TONE[p.complexity]||''}">${p.complexity}</span>`:''}
         </div>
       </div>
+
+      ${usageCard(p)}
 
       ${(()=>{ const t = p.timeline_check || {}; const iss=(t.issues||[]), warn=(t.warnings||[]);
         if(!iss.length && !warn.length && !(t.notes||[]).length) return '';
@@ -1609,15 +2830,27 @@ function renderProposal(prop){
         <div class="kpi"><div class="val">${t.grounded_estimates}/${t.tasks}</div><div class="lbl">Est. from history</div></div>
       </div>
 
-      ${sec('Objectives', (p.objectives||[]).map(o=>`<li>${o}</li>`).join(''), 'ul')}
+      ${sec('Objectives', bullets(p.objectives), 'ul')}
+      ${sectionActions('overview')}
+      </section>
 
-      ${p.milestones && p.milestones.length ? `
-        <div class="sec-t">Milestones</div>
-        <table style="margin-bottom:14px"><thead><tr><th>Milestone</th><th>Week</th><th>Date</th><th>Deliverables</th></tr></thead>
-        <tbody>${p.milestones.map(m=>`<tr><td><b>${m.name}</b></td><td>W${m.week}</td>
-          <td class="dim">${fmtDate(m.date)}</td><td class="dim">${(m.deliverables||[]).join(', ')}</td></tr>`).join('')}
-        </tbody></table>` : ''}
+      <section class="pp-pane" id="pp-blueprint">${sectionHead('blueprint','Blueprint','Project type, complexity and technology stack.')}${blueprintCard(p)}${sectionActions('blueprint')}</section>
+      <section class="pp-pane" id="pp-arch">${sectionHead('architecture','Architecture','Components, data flow, integrations and deployment.')}${architectureCard(p)}${sectionActions('architecture')}</section>
+      <section class="pp-pane" id="pp-deps">${sectionHead('dependencies','Dependencies','Build order, parallel tracks and the critical path.')}${dependencyCard(p)}${sectionActions('dependencies')}</section>
+      <section class="pp-pane" id="pp-milestones">${sectionHead('milestones','Milestones','Delivery checkpoints and what is due at each.')}${milestoneCard(p)}${sectionActions('milestones')}</section>
+      <section class="pp-pane" id="pp-team">${sectionHead('team','Team','Leadership slate and the delivery teams.')}${leadershipCard(p)}${sectionActions('team')}</section>
 
+      <section class="pp-pane" id="pp-scope">
+      ${sectionHead('modules','Modules','Modules, features and task coverage.')}
+
+      ${modulesCard(p)}
+
+
+      ${sectionActions('modules')}
+      </section>
+
+      <section class="pp-pane" id="pp-tasks">
+      ${sectionHead('tasks','Tasks','The task breakdown, estimates and proposed owners.')}
       <div class="sec-t">Tasks, estimates &amp; proposed owners${phases.length?` <span class="dim" style="font-weight:400">· ${phases.join(' → ')}</span>`:''}</div>
       <div class="dim" style="font-size:11px;line-height:1.6;margin-bottom:8px">
         <b>REF</b> temporary id used for dependencies ·
@@ -1648,6 +2881,7 @@ function renderProposal(prop){
           return `<tr>
             <td class="dim">${x.ref}</td>
             <td><b>${x.task_name}</b>
+              ${x.feature?`<div class="dim" style="font-size:10px;margin-top:2px">${x.module||''} › ${x.feature}</div>`:''}
               ${x.subtasks && x.subtasks.length?`<div class="dim" style="font-size:10.5px;margin-top:2px">${x.subtasks.length} subtasks · ${(x.acceptance_criteria||[]).length} criteria</div>`:''}
               ${x.required_skills && x.required_skills.length?`<div class="dim" style="font-size:10.5px">${x.required_skills.map(s=>`${s.name} L${s.min_proficiency}`).join(' · ')}</div>`:''}</td>
             <td class="dim">${x.phase||'—'}</td>
@@ -1670,19 +2904,26 @@ function renderProposal(prop){
         <div class="dim" style="font-size:12px;margin-top:4px">Nobody passed the guardrails (≥20% free, not on leave, ≤2 active projects).
           Ask for changes — e.g. "extend the timeline" or "assign different employees".</div></div>` : ''}
 
-      ${sec('Risks', (p.risks||[]).map(r=>`<li>${r}</li>`).join(''), 'ul')}
-      ${sec('Assumptions', (p.assumptions||[]).map(r=>`<li>${r}</li>`).join(''), 'ul')}
-      ${sec('Out of scope', (p.out_of_scope||[]).map(r=>`<li>${r}</li>`).join(''), 'ul')}
+      ${sectionActions('tasks')}
+      </section>
 
-      <div class="sec-t">Request changes</div>
-      <div class="field" style="margin-bottom:8px">
-        <textarea id="prop-fb" placeholder="e.g. Reduce the timeline to 6 weeks · Split the backend work into more tasks · Add a QA phase · Assign different employees · Add more documentation tasks"></textarea></div>
-      <div class="wrap" style="margin-bottom:6px">
-        ${['Reduce the timeline to 6 weeks','Add a dedicated QA phase','Split the backend work into smaller tasks','Add more documentation tasks','Assign different employees']
-          .map(s=>`<button class="chip" style="cursor:pointer;border:1px solid var(--border)" onclick="$('#prop-fb').value=$('#prop-fb').value?($('#prop-fb').value+'. '+'${s}'):'${s}'">${s}</button>`).join('')}
+      <section class="pp-pane" id="pp-sprints">${sectionHead('sprints','Sprints','Sprint cadence, capacity and what lands where.')}${sprintCard(p, prop.proposal_id)}${sectionActions('sprints')}</section>
+
+      <section class="pp-pane" id="pp-risks">
+      ${sectionHead('risks','Risks','Delivery risks, assumptions and what is out of scope.')}
+
+      ${sec('Risks', bullets(p.risks), 'ul')}
+      ${sec('Assumptions', bullets(p.assumptions), 'ul')}
+      ${sec('Out of scope', bullets(p.out_of_scope), 'ul')}
+
+      ${sectionActions('risks')}
+      </section>
+
+      <section class="pp-pane" id="pp-docs">${documentsCard(p)}</section>
+
+      <section class="pp-pane" id="pp-changes">${historyCard(p)}</section>
+
       </div>
-      <button class="btn ghost sm" onclick="refineProposal(${prop.proposal_id})">↻ Regenerate with these changes</button>
-      ${prop.revisions_note||''}
     </div>
 
     <div class="modal-foot" style="border-top:1px solid var(--border);padding-top:14px;margin-top:14px">
@@ -1692,6 +2933,66 @@ function renderProposal(prop){
       <button class="btn" onclick="decideProposal(${prop.proposal_id},'approve')">✅ Approve &amp; create project</button>
     </div>`);
 }
+/* The model sometimes returns an object where the schema says string — a milestone
+   object inside objectives, a {criterion: …} inside acceptance_criteria. Rendering
+   that straight gives the user raw JSON, so flatten anything non-string to prose. */
+/* Proposal review sections. Keeps the scroll position per section so switching
+   back to Tasks does not dump you at the top again. */
+/* Pane ids are short; section keys are not. Everything else maps 1:1. */
+const TAB2SEC = {arch:'architecture', deps:'dependencies', scope:'modules'};
+const tabToSection = id => TAB2SEC[id] || id;
+
+function ppTab(id){
+  document.querySelectorAll('.pp-tab').forEach(b=>b.classList.toggle('on', b.dataset.pane === id));
+  document.querySelectorAll('.pp-pane').forEach(s=>s.classList.toggle('on', s.id === 'pp-' + id));
+  const body = document.querySelector('.pp-body');
+  if(body) body.scrollTop = 0;
+
+  // The change panel follows you. Without this it stays pinned to whichever
+  // section you opened it from, so you end up commenting on the wrong thing.
+  if($('#cp')){
+    const key = tabToSection(id);
+    if(SECTIONS[key]) openChange(key);
+    else closeChange();          // Documents / Change history have nothing to change
+  }
+}
+
+function txt(v, depth){
+  depth = depth || 0;
+  if(v === null || v === undefined) return '';
+  if(typeof v === 'string'){
+    // the model sometimes emits a whole JSON blob *as* a string — unwrap it once
+    const s = v.trim();
+    if(depth < 3 && s.length > 1 && /^[[{]/.test(s) && /[\]}]$/.test(s)){
+      try{ return txt(JSON.parse(s), depth + 1); }catch(e){ /* not JSON, show as-is */ }
+    }
+    // …or a truncated fragment like   milestones":[{"name":"X","week":2}]
+    if(depth < 3 && /"\s*:\s*[[{]/.test(s)){
+      let frag = s.replace(/^[{,]\s*/, '').replace(/[,\s]*$/, '');
+      if(/^\w[\w ]*"\s*:/.test(frag)) frag = '"' + frag;          // lost opening quote
+      const open = (frag.match(/[[{]/g)||[]).length, close = (frag.match(/[\]}]/g)||[]).length;
+      for(let i = close; i < open; i++) frag += frag.lastIndexOf('[') > frag.lastIndexOf('{') ? ']' : '}';
+      try{ return txt(JSON.parse('{' + frag + '}'), depth + 1); }catch(e){ /* leave it */ }
+      // last resort: strip the JSON punctuation so at least it reads as text
+      return frag.replace(/[{}\[\]"]/g, ' ').replace(/\s*:\s*/g, ': ')
+                 .replace(/\s*,\s*/g, ', ').replace(/\s{2,}/g, ' ').trim();
+    }
+    return v;
+  }
+  if(typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if(Array.isArray(v)) return v.map(x=>txt(x, depth+1)).filter(Boolean).join(', ');
+  if(typeof v === 'object'){
+    const KEYS = ['name','title','criterion','description','text','item','objective','goal'];
+    const head = KEYS.map(k=>v[k]).find(x=>typeof x === 'string' && x.trim());
+    const rest = Object.entries(v)
+      .filter(([k,val])=>!KEYS.includes(k) && val !== null && val !== undefined && val !== '')
+      .map(([k,val])=>`${k.replace(/_/g,' ')}: ${txt(val, depth+1)}`);
+    return [head, rest.join(' · ')].filter(Boolean).join(' — ') || '';
+  }
+  return String(v);
+}
+const bullets = list => (list||[]).map(x=>txt(x)).filter(Boolean).map(x=>`<li>${x}</li>`).join('');
+
 const sec = (title, body, tag)=> body ? `<div class="sec-t">${title}</div>
   <${tag} style="margin:0 0 14px 18px;font-size:12.8px;line-height:1.75">${body}</${tag}>` : '';
 

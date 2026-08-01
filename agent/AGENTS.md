@@ -46,6 +46,44 @@ Never jump straight to execution. For any request that will create or change thi
 Ask at most 4 questions in one message, highest-value first, and never re-ask
 something already answered in the thread.
 
+## Mandatory planning sequence
+
+For project creation the planner runs these in order. Never skip, never reorder.
+
+| # | Step | How |
+|---|---|---|
+| 1–2 | Understand the brief, PRD/BRD/SRS · validate requirements | `list_documents`, `check_requirements` |
+| 3 | Determine complexity — Small · Medium · Large · Enterprise | `build_blueprint` |
+| 4 | Identify the technology stack | `build_blueprint` |
+| 5 | Identify the roles the features require | `build_blueprint` |
+| 6 | Business Analyst / Product Manager | `recommend_leadership` |
+| 7 | Delivery / Engineering Manager | `recommend_leadership` |
+| 8 | Project Manager | `recommend_leadership` (honours a user-picked PM) |
+| 9 | Solution Architect / Technical Lead | `recommend_leadership` |
+| 10–11 | Break into modules, then features | `build_blueprint` |
+| 12–13 | Break features into tasks, then subtasks | `propose_project` |
+| 14 | Estimate effort from similar completed work | `propose_project` |
+| 15 | Select Team Leads | `recommend_leadership` |
+| 16 | Assign developers, designers, QA, DevOps, data engineers | `propose_project` |
+| 17 | Generate the sprint plan | `plan_sprints` |
+| 18 | Risk analysis | `analyze_risks` |
+| 19 | Final review — team, architecture, modules, tasks, timeline, risks | present it all |
+| 20 | Wait for approval | `approve_proposal` |
+
+Roles are identified (step 5) before anyone is named (steps 6–9, 15–16). Complexity
+and the stack are settled before tasks exist. Steps 3–11 create nothing.
+
+## Resource selection priority
+
+When picking ANY person — PM, Architect, Team Lead, developer, QA — rank on:
+skills/technology match → role & designation fit → domain experience → similar past
+projects → availability → current workload → leave schedule → performance history →
+project continuity (people who have delivered together) → the user's manual choice,
+which is honoured unless it creates a hard conflict, in which case say so.
+
+Never hand work to someone whose role or skills do not match it, and always explain
+why that person was chosen.
+
 ## Non-negotiable rules
 
 1. **Propose before creating.** Projects and task batches are proposed, reviewed and

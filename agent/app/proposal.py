@@ -58,6 +58,18 @@ def ensure_tables():
     # kind = 'project' (full plan) | 'tasks' (task batch for an existing project)
     x("ALTER TABLE project_proposal ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'project'")
     x("ALTER TABLE project_proposal ADD COLUMN IF NOT EXISTS target_project_id INTEGER")
+    # module / feature / sprint survive approval — all nullable, nothing else changes
+    x("ALTER TABLE task ADD COLUMN IF NOT EXISTS module VARCHAR(120)")
+    x("ALTER TABLE task ADD COLUMN IF NOT EXISTS feature VARCHAR(160)")
+    x("ALTER TABLE task ADD COLUMN IF NOT EXISTS sprint_no INTEGER")
+
+
+def _stamp_sprints(data: dict) -> None:
+    """Copy each task's sprint number from the sprint plan onto the task itself."""
+    plan = (data or {}).get("sprint_plan") or {}
+    by_ref = {t["ref"]: s["sprint"] for s in plan.get("sprints", []) for t in s["tasks"]}
+    for t in data.get("tasks", []):
+        t["sprint_no"] = by_ref.get(t.get("ref"))
 
 
 # ============================== LLM shapes ==============================
@@ -78,6 +90,8 @@ class ProposedTask(BaseModel):
     depends_on: list[str] = Field(default_factory=list, description="refs of blocking tasks")
     phase: str = Field(default="", description="e.g. Discovery, Build, QA, Launch")
     start_week: int = Field(default=1, ge=1, description="week this task starts")
+    module: str = Field(default="", description="the blueprint module this belongs to")
+    feature: str = Field(default="", description="the blueprint feature this implements")
 
 
 class Milestone(BaseModel):
@@ -107,6 +121,9 @@ client approval. Produce a complete, realistic plan:
 - tasks: cover discovery, design, implementation, testing/QA, deployment and
   documentation. Each needs acceptance criteria, subtasks, honest complexity,
   realistic required skills, a phase, a start week, and dependencies (by ref).
+  When a BLUEPRINT is supplied, every task must carry the exact `module` and
+  `feature` name it implements, and between them the tasks must cover every
+  feature in that blueprint — no feature left without a task.
 - risks / assumptions / out_of_scope: be specific and honest, no filler
 
 Never invent capacity or people — staffing is decided separately."""
@@ -168,6 +185,7 @@ def _enrich(plan: ProposedPlan, staff: bool = True, start_override: str | None =
             "ref": t.ref, "task_name": t.task_name, "description": t.description,
             "acceptance_criteria": t.acceptance_criteria, "subtasks": t.subtasks,
             "priority": t.priority, "complexity": t.complexity, "phase": t.phase,
+            "module": t.module or None, "feature": t.feature or None,
             "required_skills": [s.model_dump() for s in t.required_skills],
             "depends_on": t.depends_on, "start_week": t.start_week,
             "estimated_days": days, "estimate_basis": est["basis"],
@@ -198,17 +216,54 @@ def _enrich(plan: ProposedPlan, staff: bool = True, start_override: str | None =
     }
 
 
+def _coverage(bp: dict, tasks: list[dict]) -> dict:
+    """Every blueprint feature should have at least one task. Report the gaps."""
+    planned = {(t.get("feature") or "").strip().lower() for t in tasks}
+    planned.discard("")
+    modules_out, uncovered = [], []
+    for m in bp.get("modules", []):
+        feats = []
+        for f in m["features"]:
+            hits = [t["ref"] for t in tasks
+                    if (t.get("feature") or "").strip().lower() == f["name"].strip().lower()]
+            if not hits:
+                uncovered.append(f"{m['name']} › {f['name']}")
+            feats.append({"name": f["name"], "priority": f.get("priority"),
+                          "required_roles": f.get("required_roles", []),
+                          "task_refs": hits, "covered": bool(hits)})
+        module_tasks = [t["ref"] for t in tasks
+                        if (t.get("module") or "").strip().lower() == m["name"].strip().lower()]
+        modules_out.append({"name": m["name"], "purpose": m.get("purpose", ""),
+                            "features": feats, "task_refs": module_tasks,
+                            "task_count": len(module_tasks)})
+    total = sum(len(m["features"]) for m in bp.get("modules", []))
+    return {"modules": modules_out, "uncovered_features": uncovered,
+            "features_total": total, "features_covered": total - len(uncovered),
+            "coverage_pct": round(100 * (total - len(uncovered)) / total, 1) if total else None,
+            "unmapped_tasks": [t["ref"] for t in tasks if not t.get("feature")]}
+
+
 # ============================== operations ==============================
 def create(prompt: str, client_name: str | None = None, username: str = "system",
            auto_staff: bool = True, answers: dict | None = None,
            document_ids: list[int] | None = None, preferred_pm_id: int | None = None,
            start_date: str | None = None, end_date: str | None = None,
-           release_date: str | None = None, sprint_days: int = 14) -> dict:
+           release_date: str | None = None, sprint_days: int | None = None,
+           client_id: int | None = None) -> dict:
     """Draft a proposal. Writes ONLY to project_proposal — no project/tasks created.
 
-    Uses the intake answers, uploaded PRD/BRD/SRS text and the requested dates."""
+    Uses the intake answers, uploaded PRD/BRD/SRS text and the requested dates.
+    The client is resolved against master data and created when the name is new;
+    that is the only write outside `project_proposal`."""
     ensure_tables()
-    from . import documents, intake
+    from . import documents, intake, master, usage
+
+    meter = usage.Tracker(OPENAI_MODEL)          # one meter for the whole run
+    client = master.resolve_client(client_name, client_id, username=username)
+    if client:
+        client_id, client_name = client["client_id"], client["name"]
+        if client.get("created"):
+            log.info("new client '%s' created while drafting a proposal", client_name)
 
     # ---- build a full brief from prompt + intake answers + documents ----
     parts = [prompt]
@@ -220,7 +275,7 @@ def create(prompt: str, client_name: str | None = None, username: str = "system"
             f"start {start_date}" if start_date else None,
             f"end {end_date}" if end_date else None,
             f"release {release_date}" if release_date else None,
-            f"sprint length {sprint_days} days"])))
+            f"sprint length {sprint_days} days" if sprint_days else None])))
     doc_text = ""
     if document_ids:
         rows = q("""SELECT filename, doc_type, extracted_text FROM project_document
@@ -232,10 +287,30 @@ def create(prompt: str, client_name: str | None = None, username: str = "system"
                          "requirements:\n" + doc_text[:20000])
     brief = "\n\n".join(parts)
 
+    # ---- steps 3-5, 10-11: blueprint the project BEFORE writing any task ----
+    bp = None
+    try:
+        from . import blueprint as bplib
+        bp = bplib.analyze(brief, answers, doc_text, username, tracker=meter)
+        log.info("blueprint: %s complexity, %d modules, %d features, %d roles",
+                 bp["complexity"], bp["totals"]["modules"], bp["totals"]["features"],
+                 bp["totals"]["roles"])
+    except Exception:
+        log.warning("blueprint step failed — planning without it", exc_info=True)
+
+    plan_brief = brief
+    if bp:
+        from . import blueprint as bplib
+        plan_brief = (f"{brief}\n\nBLUEPRINT (already agreed — build tasks that deliver "
+                      f"exactly these features):\ncomplexity: {bp['complexity']}\n"
+                      f"stack: {json.dumps(bp['tech_stack'], default=str)}\n"
+                      f"{bplib.outline(bp)}")
+
     plan = _llm().with_structured_output(ProposedPlan).invoke(
         [{"role": "system", "content": SYSTEM},
-         {"role": "user", "content": brief}],
+         {"role": "user", "content": plan_brief}],
         config={"run_name": "proposal-draft", "tags": ["proposal"],
+                "callbacks": [meter],
                 "metadata": {"langfuse_user_id": username}})
 
     if start_date or end_date:
@@ -254,17 +329,95 @@ def create(prompt: str, client_name: str | None = None, username: str = "system"
     # ---- timeline validation + PM + documents recorded on the proposal ----
     data["timeline_check"] = intake.validate_timeline(
         start_date or data["timeline"]["start_date"],
-        end_date or data["timeline"]["end_date"], release_date, sprint_days,
+        end_date or data["timeline"]["end_date"], release_date, sprint_days or 14,
         data["totals"]["person_days"], max(1, data["totals"]["people_involved"]))
     data["intake_answers"] = answers or {}
-    data["documents"] = documents.listing(None, None) if False else [
-        {"document_id": r["document_id"], "filename": r["filename"], "doc_type": r["doc_type"]}
-        for r in (q("""SELECT document_id, filename, doc_type FROM project_document
-                       WHERE document_id = ANY(%s)""", (document_ids,)) if document_ids else [])]
+    data["client"] = client                    # {client_id, name, contact, created} or None
+    data["client_id"] = client_id
+
+    # keep master data complete: any designation this plan relies on that is missing
+    # from the catalog gets created rather than silently dropped
+    try:
+        named = [(t.get("recommended_assignee") or {}).get("designation") for t in data["tasks"]]
+        added = master.ensure_designations([n for n in named if n], username)
+        if added["created"]:
+            data["designations_created"] = added["created"]
+    except Exception:
+        log.warning("designation sync skipped", exc_info=True)
+    # the full record of everything the user uploaded — kept, listed and downloadable
+    data["documents"] = documents.for_ids(document_ids) if document_ids else []
     if preferred_pm_id:
         pm = q1("SELECT employee_id, name, designation FROM employee WHERE employee_id=%s",
                 (preferred_pm_id,))
         data["project_manager"] = pm
+
+    # ---- steps 3-5, 10-11: the blueprint, and the module/feature coverage check ----
+    if bp:
+        data["blueprint"] = bp
+        data["project_type"] = bp.get("project_type")
+        data["complexity"] = bp["complexity"]
+        data["tech_stack"] = bp["tech_stack"]
+        data["architecture"] = bp.get("architecture")
+        data["dependency_analysis"] = bp.get("dependency_analysis")
+        data["modules"] = bp["modules"]
+        data["required_roles"] = bp["required_roles"]
+        data["coverage"] = _coverage(bp, data["tasks"])
+        if bp.get("designations_created"):
+            data["designations_created"] = sorted(set(
+                data.get("designations_created", []) + bp["designations_created"]))
+
+    # ---- steps 6-9 and 15: the leadership slate ----
+    try:
+        from . import leadership
+        data["leadership"] = leadership.build_slate(
+            bp, client_id, preferred_pm_id,
+            intake_confidence=int((answers or {}).get("_confidence", 100) or 100),
+            has_documents=bool(document_ids))
+        sel = (data["leadership"]["posts"].get("project_manager") or {}).get("selected")
+        if sel and not preferred_pm_id:
+            # "Let AI choose" now actually chooses — recorded for approval
+            data["project_manager"] = {"employee_id": sel["employee_id"], "name": sel["name"],
+                                       "designation": sel["designation"],
+                                       "source": "ai-recommended", "why": sel["why"]}
+    except Exception:
+        log.warning("leadership selection failed", exc_info=True)
+
+    # ---- stage 11: delivery teams, formed before any task is assigned ----
+    try:
+        from . import teams as team_builder
+        data["delivery_teams"] = team_builder.build(bp, data.get("leadership"), client_id,
+                                                     tasks=data.get("tasks"))
+    except Exception:
+        log.warning("team formation failed", exc_info=True)
+
+    # ---- step 17: the sprint plan — the AI picks the cadence, not the user ----
+    try:
+        from . import sprints
+        team = max(1, data["totals"]["people_involved"])
+        rec = sprints.recommend_length(
+            data["tasks"], data["timeline"]["weeks"], team,
+            (bp or {}).get("complexity", "Medium"),
+            (bp or {}).get("totals", {}).get("features", 0),
+            len(data.get("milestones") or []))
+        chosen = sprint_days or rec["sprint_days"]
+        data["sprint_length"] = {**rec, "sprint_days": chosen,
+                                 "source": "user" if sprint_days else "ai-recommended",
+                                 "ai_suggested": rec["sprint_days"]}
+        data["sprint_plan"] = sprints.build(
+            data["tasks"], data["timeline"]["start_date"], chosen, team_size=team)
+    except Exception:
+        log.warning("sprint planning failed", exc_info=True)
+
+    # ---- milestones, turned from labels into checkable delivery points ----
+    try:
+        from . import milestones as ms
+        data["milestone_plan"] = ms.build(data)
+    except Exception:
+        log.warning("milestone derivation failed", exc_info=True)
+
+    data["ai_usage"] = meter.summary()
+    from . import sections as _sections
+    _sections.ensure(data)                 # per-section review state, starts pending
 
     row = q("""INSERT INTO project_proposal (title, client_name, prompt, proposal, status,
                                              version, created_by)
@@ -272,9 +425,17 @@ def create(prompt: str, client_name: str | None = None, username: str = "system"
                RETURNING proposal_id, created_at""",
             (data["project_name"][:200], client_name, prompt, json.dumps(data), username))[0]
     pid = row["proposal_id"]
+    if document_ids:
+        try:
+            q("""UPDATE project_document SET proposal_id = %s
+                 WHERE document_id = ANY(%s) RETURNING document_id""", (pid, document_ids))
+            data["documents"] = documents.for_ids(document_ids)
+            _save(pid, data)
+        except Exception:
+            log.warning("could not link uploads to proposal %s", pid, exc_info=True)
     q("""INSERT INTO proposal_revision (proposal_id, version, feedback, proposal, created_by)
          VALUES (%s,1,NULL,CAST(%s AS jsonb),%s) RETURNING revision_id""",
-      (pid, json.dumps(data), username))
+      (pid, json.dumps(data, default=str), username))
     log.info("proposal %s drafted by %s", pid, username)
     return {"proposal_id": pid, "status": "Draft", "version": 1,
             "client_name": client_name, "created_by": username,
@@ -341,7 +502,9 @@ def create_tasks(project_id: int, requirements: str, username: str = "system",
 
 def _approve_tasks(p: dict, username: str) -> dict:
     """Approve a task-batch proposal: create tasks into the existing project."""
+    ensure_tables()
     data = p["proposal"]
+    _stamp_sprints(data)
     project_id = p.get("target_project_id") or data.get("target_project_id")
     if not project_id:
         return {"error": "proposal has no target project"}
@@ -360,10 +523,12 @@ def _approve_tasks(p: dict, username: str) -> dict:
                                                          f"complexity: {t['complexity']}"]))))
         tid = q("""INSERT INTO task (project_id, task_name, description, priority, status,
                                      planned_start, planned_end, estimated_days, complexity,
-                                     embedding, created_by)
-                   VALUES (%s,%s,%s,%s,'Todo',%s,%s,%s,%s,%s::vector,%s) RETURNING task_id""",
+                                     embedding, created_by, module, feature, sprint_no)
+                   VALUES (%s,%s,%s,%s,'Todo',%s,%s,%s,%s,%s::vector,%s,%s,%s,%s)
+                   RETURNING task_id""",
                 (project_id, t["task_name"], desc, t["priority"], t["planned_start"],
-                 t["planned_end"], t["estimated_days"], t["complexity"], vec, username))[0]["task_id"]
+                 t["planned_end"], t["estimated_days"], t["complexity"], vec, username,
+                 t.get("module"), t.get("feature"), t.get("sprint_no")))[0]["task_id"]
         ref_to_id[t["ref"]] = tid
         for s in t.get("required_skills", []):
             row = q1("SELECT skill_id FROM skill WHERE lower(name)=lower(%s)", (s["name"],))
@@ -416,10 +581,15 @@ def refine(proposal_id: int, feedback: str, username: str = "system") -> dict:
     slim = {k: current[k] for k in ("project_name", "description", "priority",
                                     "duration_weeks", "objectives", "milestones",
                                     "risks", "assumptions", "out_of_scope")}
-    slim["tasks"] = [{k: t[k] for k in ("ref", "task_name", "description",
-                                        "acceptance_criteria", "subtasks", "priority",
-                                        "complexity", "required_skills", "depends_on",
-                                        "phase", "start_week")} for t in current["tasks"]]
+    slim["tasks"] = [{k: t.get(k) for k in ("ref", "task_name", "description",
+                                            "acceptance_criteria", "subtasks", "priority",
+                                            "complexity", "required_skills", "depends_on",
+                                            "phase", "start_week", "module", "feature")}
+                     for t in current["tasks"]]
+    if current.get("blueprint"):
+        slim["blueprint_modules"] = [
+            {"name": m["name"], "features": [f["name"] for f in m["features"]]}
+            for m in current["blueprint"]["modules"]]
 
     plan = _llm(0.2).with_structured_output(ProposedPlan).invoke(
         [{"role": "system", "content": REFINE_SYSTEM},
@@ -429,6 +599,31 @@ def refine(proposal_id: int, feedback: str, username: str = "system") -> dict:
                 "metadata": {"langfuse_user_id": username}})
 
     data = _enrich(plan, staff=any(t.get("recommended_assignee") for t in current["tasks"]))
+
+    # carry the earlier planning context forward and re-derive what depends on the tasks
+    for key in ("blueprint", "complexity", "tech_stack", "modules", "required_roles",
+                "leadership", "client", "client_id", "intake_answers", "documents",
+                "project_manager", "timeline_check", "designations_created",
+                "project_type", "architecture", "dependency_analysis", "ai_usage",
+                "milestone_plan", "delivery_teams"):
+        if key in current and key not in data:
+            data[key] = current[key]
+    if current.get("blueprint"):
+        data["coverage"] = _coverage(current["blueprint"], data["tasks"])
+    try:
+        from . import sprints
+        data["sprint_plan"] = sprints.build(
+            data["tasks"], data["timeline"]["start_date"],
+            (current.get("sprint_plan") or {}).get("sprint_days", 14),
+            team_size=max(1, data["totals"]["people_involved"]))
+    except Exception:
+        log.warning("sprint re-plan failed", exc_info=True)
+    try:
+        from . import milestones as ms
+        data["milestone_plan"] = ms.build(data)
+    except Exception:
+        log.warning("milestone derivation failed", exc_info=True)
+
     if p.get("kind") == "tasks":                       # preserve task-batch context
         data["kind"] = "tasks"
         data["target_project_id"] = p.get("target_project_id") or current.get("target_project_id")
@@ -447,6 +642,144 @@ def refine(proposal_id: int, feedback: str, username: str = "system") -> dict:
     log.info("proposal %s refined to v%s", proposal_id, version)
     return {"proposal_id": proposal_id, "status": "Draft", "version": version,
             "feedback_applied": feedback, "proposal": data}
+
+
+def replan_sprints(proposal_id: int, sprint_days: int, username: str = "system") -> dict:
+    """Re-lay the sprint plan at a different cadence, keeping everything else.
+
+    The AI picks the cadence when the plan is drafted; this is the user overriding
+    it after seeing the result. Tasks, estimates and staffing are untouched.
+    """
+    from . import sprints
+    p = get(proposal_id)
+    if not p:
+        return {"error": f"proposal {proposal_id} not found"}
+    if p["status"] == "Approved":
+        return {"error": "proposal is already approved — change the sprints on the project"}
+    if sprint_days not in sprints.ALLOWED_LENGTHS:
+        return {"error": f"sprint_days must be one of {list(sprints.ALLOWED_LENGTHS)}"}
+
+    data = p["proposal"]
+    team = max(1, data["totals"].get("people_involved", 1))
+    data["sprint_plan"] = sprints.build(data["tasks"], data["timeline"]["start_date"],
+                                        sprint_days, team_size=team)
+    prev = data.get("sprint_length") or {}
+    data["sprint_length"] = {**prev, "sprint_days": sprint_days, "source": "user",
+                             "ai_suggested": prev.get("ai_suggested"),
+                             "label": {7: "1 week", 14: "2 weeks",
+                                       21: "3 weeks", 30: "1 month"}[sprint_days]}
+    q("""UPDATE project_proposal SET proposal = CAST(%s AS jsonb), updated_at = now()
+         WHERE proposal_id = %s RETURNING proposal_id""", (json.dumps(data), proposal_id))
+    log.info("proposal %s sprints re-planned at %sd by %s", proposal_id, sprint_days, username)
+    return {"proposal_id": proposal_id, "sprint_days": sprint_days,
+            "sprint_plan": data["sprint_plan"], "sprint_length": data["sprint_length"]}
+
+
+def _save(proposal_id: int, data: dict) -> None:
+    q("""UPDATE project_proposal SET proposal = CAST(%s AS jsonb), updated_at = now()
+         WHERE proposal_id = %s RETURNING proposal_id""", (json.dumps(data, default=str),
+                                                           proposal_id))
+
+
+def refine_section(proposal_id: int, key: str, feedback: str, username: str = "system",
+                   regenerate: bool = True, attachment_ids: list[int] | None = None) -> dict:
+    """Comment on ONE section and rebuild just that section.
+
+    The rest of the plan is untouched, so approving Tasks and then fixing the
+    Timeline does not throw the task work away — and it costs one focused LLM call
+    instead of regenerating the whole proposal.
+    """
+    from . import sections, usage
+    p = get(proposal_id)
+    if not p:
+        return {"error": f"proposal {proposal_id} not found"}
+    if p["status"] in ("Approved", "Rejected"):
+        return {"error": f"proposal is {p['status']} and can no longer be changed"}
+
+    data = p["proposal"]
+    state = sections.ensure(data)
+    if key not in state:
+        return {"error": f"this plan has no '{key}' section"}
+
+    meter = usage.Tracker(OPENAI_MODEL)
+    result = {}
+    if regenerate:
+        try:
+            result = sections.regenerate(data, key, feedback, username, meter)
+        except Exception as e:
+            log.exception("section %s regeneration failed", key)
+            return {"error": f"could not regenerate {key}: {e}"}
+        if result.get("error"):
+            return result
+
+    sec = state[key]
+    sec["version"] += 1
+    sec["status"] = sections.PENDING if regenerate else sections.CHANGES
+    sec["history"].append({
+        "version": sec["version"], "at": sections._now(), "by": username,
+        "action": "regenerated" if regenerate else "changes requested",
+        "note": feedback, "status": sec["status"],
+        "attachments": attachment_ids or [],
+        "changed": result.get("changed", []),
+    })
+
+    # metering is per plan, so fold this call into the running total
+    add = meter.summary()
+    if add.get("calls"):
+        prev = data.get("ai_usage") or {}
+        data["ai_usage"] = {
+            **add,
+            "calls": (prev.get("calls") or 0) + add["calls"],
+            "input_tokens": (prev.get("input_tokens") or 0) + add["input_tokens"],
+            "output_tokens": (prev.get("output_tokens") or 0) + add["output_tokens"],
+            "total_tokens": (prev.get("total_tokens") or 0) + add["total_tokens"],
+            "cost_usd": round((prev.get("cost_usd") or 0) + add["cost_usd"], 6),
+            "by_step": (prev.get("by_step") or []) + add["by_step"],
+        }
+        data["ai_usage"]["cost_display"] = (f"${data['ai_usage']['cost_usd']:.4f}"
+                                            if data["ai_usage"]["cost_usd"] < 1
+                                            else f"${data['ai_usage']['cost_usd']:.2f}")
+
+    if attachment_ids:
+        try:
+            q("""UPDATE project_document SET proposal_id = %s, section = %s
+                 WHERE document_id = ANY(%s) RETURNING document_id""",
+              (proposal_id, key, attachment_ids))
+        except Exception:
+            log.warning("could not attach files to section %s", key, exc_info=True)
+
+    version = p["version"] + 1
+    q("""UPDATE project_proposal
+         SET proposal = CAST(%s AS jsonb), version = %s, title = %s,
+             status = CASE WHEN status='Rejected' THEN status ELSE 'Draft' END,
+             updated_at = now()
+         WHERE proposal_id = %s RETURNING proposal_id""",
+      (json.dumps(data, default=str), version, data["project_name"][:200], proposal_id))
+    q("""INSERT INTO proposal_revision (proposal_id, version, feedback, proposal, created_by)
+         VALUES (%s,%s,%s,CAST(%s AS jsonb),%s) RETURNING revision_id""",
+      (proposal_id, version, f"[{key}] {feedback}", json.dumps(data, default=str), username))
+    log.info("proposal %s section '%s' refined to v%s by %s", proposal_id, key, version, username)
+
+    return {"proposal_id": proposal_id, "section": key, "version": version,
+            "section_version": sec["version"], "status": sec["status"],
+            "changed": result.get("changed", []),
+            "history": sec["history"], "proposal": data}
+
+
+def set_section_status(proposal_id: int, key: str, status: str,
+                       username: str = "system", note: str = "") -> dict:
+    """Approve (or re-open) one section. Creates nothing."""
+    from . import sections
+    p = get(proposal_id)
+    if not p:
+        return {"error": f"proposal {proposal_id} not found"}
+    data = p["proposal"]
+    sec = sections.set_status(data, key, status, username, note)
+    if isinstance(sec, dict) and sec.get("error"):
+        return sec
+    _save(proposal_id, data)
+    return {"proposal_id": proposal_id, "section": key, "status": status,
+            "summary": sections.summary(data)["totals"], "history": sec["history"]}
 
 
 def set_pending(proposal_id: int, username: str = "system") -> dict:
@@ -478,6 +811,7 @@ def reject(proposal_id: int, reason: str = "", username: str = "system") -> dict
 def approve(proposal_id: int, username: str = "system") -> dict:
     """ONLY here does anything get created: project, tasks, skills, dependencies,
     assignments, the project AI thread and version 1 of its summary history."""
+    ensure_tables()
     p = get(proposal_id)
     if not p:
         return {"error": "proposal not found"}
@@ -487,13 +821,14 @@ def approve(proposal_id: int, username: str = "system") -> dict:
         return _approve_tasks(p, username)
 
     data = p["proposal"]
+    _stamp_sprints(data)
     tl = data["timeline"]
 
-    client_id = None
-    if p["client_name"]:
-        row = q1("SELECT client_id FROM client WHERE lower(name)=lower(%s)", (p["client_name"],))
-        client_id = row["client_id"] if row else q(
-            "INSERT INTO client (name) VALUES (%s) RETURNING client_id", (p["client_name"],))[0]["client_id"]
+    # the client was already resolved (and created if new) when the plan was drafted;
+    # fall back to resolving by name for proposals drafted before that existed
+    from . import master
+    resolved = master.resolve_client(p["client_name"], data.get("client_id"), username=username)
+    client_id = resolved["client_id"] if resolved else None
 
     pm_id = data.get("preferred_pm_id") or (data.get("project_manager") or {}).get("employee_id")
     project_id = q("""INSERT INTO project (project_name, client_id, description, priority,
@@ -526,10 +861,12 @@ def approve(proposal_id: int, username: str = "system") -> dict:
                                                          f"complexity: {t['complexity']}"]))))
         tid = q("""INSERT INTO task (project_id, task_name, description, priority, status,
                                      planned_start, planned_end, estimated_days, complexity,
-                                     embedding, created_by)
-                   VALUES (%s,%s,%s,%s,'Todo',%s,%s,%s,%s,%s::vector,%s) RETURNING task_id""",
+                                     embedding, created_by, module, feature, sprint_no)
+                   VALUES (%s,%s,%s,%s,'Todo',%s,%s,%s,%s,%s::vector,%s,%s,%s,%s)
+                   RETURNING task_id""",
                 (project_id, t["task_name"], desc, t["priority"], t["planned_start"],
-                 t["planned_end"], t["estimated_days"], t["complexity"], vec, username))[0]["task_id"]
+                 t["planned_end"], t["estimated_days"], t["complexity"], vec, username,
+                 t.get("module"), t.get("feature"), t.get("sprint_no")))[0]["task_id"]
         ref_to_id[t["ref"]] = tid
 
         for s in t.get("required_skills", []):
@@ -609,6 +946,24 @@ def get(proposal_id: int) -> dict | None:
     p["revisions"] = q("""SELECT revision_id, version, feedback, created_by, created_at
                           FROM proposal_revision WHERE proposal_id=%s
                           ORDER BY version DESC""", (proposal_id,))
+
+    # Proposals drafted before per-entity review existed have no `sections` block, so
+    # the UI had nothing to draw the version chip, AI badge or status from. Backfill on
+    # read and persist once, so every entity is versioned from here on.
+    try:
+        from . import sections
+        data = p["proposal"] or {}
+        if not data.get("sections"):
+            sections.ensure(data)
+            if data.get("sections"):
+                _save(proposal_id, data)
+                log.info("proposal %s: backfilled %d section records",
+                         proposal_id, len(data["sections"]))
+        else:
+            sections.ensure(data)          # pick up entities added since the last save
+        p["proposal"] = data
+    except Exception:
+        log.warning("could not ensure section state on proposal %s", proposal_id, exc_info=True)
     return p
 
 
