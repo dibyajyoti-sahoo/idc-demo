@@ -115,8 +115,28 @@ else
 fi
 
 echo ""
-echo "▶ [4/7] designation catalog (48 roles) + backfill"
+echo "▶ [4/7] designation catalog + backfill"
 docker exec idc_poc_api python -m seed.designations_sync || FAILED=1
+
+# Verify rather than assume. The sync is an upsert against a catalog that lives in
+# database/app/designations.py — if the container is running an image built before
+# that file existed, the script "succeeds" and writes nothing, which is exactly the
+# kind of silent no-op that costs an afternoon.
+WANT=$(docker exec idc_poc_api python -c \
+       "from app.designations import DESIGNATIONS; print(len(DESIGNATIONS))" 2>/dev/null \
+       | tr -d '[:space:]')
+HAVE=$(docker exec idc_poc_db psql -U "$PGUSER_" -d "$PGDB_" \
+       -tAc "SELECT count(*) FROM designation" 2>/dev/null | tr -d '[:space:]')
+if [ -z "$WANT" ]; then
+  echo "  ❌ this image has no designation catalog — it was built before"
+  echo "     database/app/designations.py existed. Rebuild:  ./start.sh --build"
+  FAILED=1
+elif [ "${HAVE:-0}" -lt "${WANT:-0}" ] 2>/dev/null; then
+  echo "  ⚠️  only ${HAVE:-0} of $WANT designations are in the database"
+  FAILED=1
+else
+  echo "  ✅ $HAVE designations in the catalog"
+fi
 
 echo ""
 echo "▶ [5/7] clients + project managers with real capacity"
