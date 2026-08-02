@@ -740,7 +740,7 @@ function openDrawer(html){
 function closeDrawer(){ $('#drawer').classList.remove('open'); $('#scrim').classList.remove('open'); }
 $('#scrim').onclick = closeDrawer;
 function openModal(html){ $('#modal').innerHTML = html; $('#modal-scrim').classList.add('open'); }
-function closeModal(){ $('#modal-scrim').classList.remove('open'); $('#modal').style.maxWidth = ''; }
+function closeModal(){ if(typeof AUTO_T!=='undefined'&&AUTO_T){clearInterval(AUTO_T);AUTO_T=null;} $('#modal-scrim').classList.remove('open'); $('#modal').style.maxWidth = ''; }
 $('#modal-scrim').onclick = e => { if(e.target.id==='modal-scrim') closeModal(); };
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ if($('#td').classList.contains('open')) return closeTeam(); closeDrawer(); closeModal(); $('#cmdk').classList.remove('open'); }});
 const fdata = f => { const o={}; new FormData(f).forEach((v,k)=> o[k] = v===''?null:v); return o; };
@@ -1310,23 +1310,87 @@ function pmState(p){
   return `${p.free_pct}% Available`;
 }
 
-function pmOptions(pms){
-  const ai = `<option value="">✨ Let AI choose the best Project Manager</option>`;
+function pmOptions(pms, sel){
+  const ai = `<option value=""${sel?'':' selected'}>✨ Let AI choose the best Project Manager</option>`;
   if(!pms.length) return ai;
   const free = pms.filter(p=>p.available), constrained = pms.filter(p=>!p.available);
   const group = (label, list) => list.length
     ? `<optgroup label="${label}">`
-      + list.map(p=>`<option value="${p.employee_id}">${p.name} (${pmState(p)})</option>`).join('')
+      + list.map(p=>`<option value="${p.employee_id}"${String(sel)===String(p.employee_id)?' selected':''}>${p.name} (${pmState(p)})</option>`).join('')
       + `</optgroup>` : '';
   return ai
        + group('────────── Available ──────────', free)
        + group('────────── Fully allocated / on leave ──────────', constrained);
 }
 
-async function aiPlanner(){
-  PLAN_DOCS = [];
+/* After the chat wizard fills the form, submit it on a timer — but visibly, and
+   stoppable. Nothing should ever generate a plan without the user seeing what for. */
+let AUTO_T = null;
+
+/* A clock face that empties as the countdown runs — the hand sweeps, the ring
+   drains, and it turns amber in the last three seconds. */
+function clockRing(left, total){
+  const r = 11, c = 2 * Math.PI * r;
+  const frac = Math.max(0, left / total);
+  const tone = left <= 3 ? 'var(--warning)' : 'var(--primary)';
+  const angle = (1 - frac) * 360;
+  const hand = {x: 14 + 6.5 * Math.sin(angle * Math.PI / 180),
+                y: 14 - 6.5 * Math.cos(angle * Math.PI / 180)};
+  return `<svg width="28" height="28" viewBox="0 0 28 28" style="flex:none">
+    <circle cx="14" cy="14" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="2.5"/>
+    <circle cx="14" cy="14" r="${r}" fill="none" stroke="${tone}" stroke-width="2.5"
+      stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - frac)}"
+      transform="rotate(-90 14 14)" style="transition:stroke-dashoffset .9s linear"/>
+    <line x1="14" y1="14" x2="${hand.x.toFixed(2)}" y2="${hand.y.toFixed(2)}"
+      stroke="${tone}" stroke-width="1.8" stroke-linecap="round"
+      style="transition:all .9s linear"/>
+    <circle cx="14" cy="14" r="1.6" fill="${tone}"/>
+  </svg>`;
+}
+
+function stopAutoSubmit(msg){
+  if(AUTO_T){ clearInterval(AUTO_T); AUTO_T = null; }
+  const bar = $('#auto-bar');
+  if(bar) bar.innerHTML = `<span class="dim">${msg||'Auto-submit cancelled — review and submit when ready.'}</span>`;
+}
+
+function startAutoSubmit(seconds){
+  const foot = document.querySelector('#apf .modal-foot');
+  if(!foot) return;
+  const bar = document.createElement('div');
+  bar.id = 'auto-bar';
+  bar.style.cssText = 'flex:1;display:flex;align-items:center;gap:9px;font-size:12px';
+  foot.prepend(bar);
+
+  let left = seconds;
+  const paint = () => {
+    bar.innerHTML = `
+      ${clockRing(left, seconds)}
+      <span>Generating in <b>${left}s</b></span>
+      <button type="button" class="btn ghost mini" onclick="stopAutoSubmit()">Stop</button>
+      <button type="button" class="btn ghost mini" onclick="stopAutoSubmit('Edit anything, then press Check requirements.')">Edit first</button>`;
+  };
+  paint();
+  AUTO_T = setInterval(()=>{
+    left--;
+    if(left <= 0){
+      clearInterval(AUTO_T); AUTO_T = null;
+      const f = $('#apf');
+      if(f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', {cancelable:true}));
+      return;
+    }
+    paint();
+  }, 1000);
+
+  // any keystroke or click inside the form means they want to review it
+  $('#apf').addEventListener('input', ()=> stopAutoSubmit(), {once:true});
+}
+
+async function aiPlanner(pre){
+  pre = pre || {};
+  PLAN_DOCS = pre._docs || [];
   let clients = [];
-  const today = new Date().toISOString().slice(0,10);
+  const today = pre.start_date || new Date().toISOString().slice(0,10);
   let pms = await loadPMs(today);
   try{ clients = await (await fetch(`${AGENT}/clients`)).json(); }catch(e){}
   if(!Array.isArray(clients)) clients = [];
@@ -1340,22 +1404,22 @@ async function aiPlanner(){
       <div class="form-grid ap-grid">
         <div class="field c4"><label>What needs to be built? <b class="req">*</b></label>
           <textarea name="prompt" required style="min-height:62px"
-            placeholder="e.g. An AI customer-support assistant with RAG over the client's docs. React front end, FastAPI backend, deploy on AWS."></textarea></div>
+            placeholder="e.g. An AI customer-support assistant with RAG over the client's docs. React front end, FastAPI backend, deploy on AWS.">${pre.prompt||''}</textarea></div>
 
         <div class="field c2"><label>Client <b class="req">*</b></label>
           <select class="inp" name="client_id" id="cl-sel">
             <option value="">Select a client</option>
-            ${clients.map(c=>`<option value="${c.client_id}">${c.name}${c.project_count?` — ${c.project_count} project${c.project_count>1?'s':''}`:''}</option>`).join('')}
+            ${clients.map(c=>`<option value="${c.client_id}"${String(pre.client_id)===String(c.client_id)?' selected':''}>${c.name}${c.project_count?` — ${c.project_count} project${c.project_count>1?'s':''}`:''}</option>`).join('')}
           </select>
           ${clients.length?'':'<div class="hint err">No clients in the database yet.</div>'}</div>
         <div class="field c2"><label>Project Manager <span class="dim">(optional)</span></label>
-          <select class="inp" name="preferred_pm_id" id="pm-sel">${pmOptions(pms)}</select>
+          <select class="inp" name="preferred_pm_id" id="pm-sel">${pmOptions(pms, pre.preferred_pm_id)}</select>
           <div class="hint" id="pm-note" style="display:none"></div></div>
 
         <div class="field"><label>Start date <b class="req">*</b></label>
-          <input class="inp" name="start_date" id="pl-start" type="date" value="${today}" required></div>
+          <input class="inp" name="start_date" id="pl-start" type="date" value="${pre.start_date||today}" required></div>
         <div class="field"><label>Deadline <span class="dim">(opt.)</span></label>
-          <input class="inp" name="end_date" id="pl-end" type="date"></div>
+          <input class="inp" name="end_date" id="pl-end" type="date" value="${pre.end_date||''}"></div>
         <div class="field c2"><label>Release date <span class="dim">(optional)</span></label>
           <input class="inp" name="release_date" type="date"></div>
 
@@ -1385,6 +1449,9 @@ async function aiPlanner(){
         <button class="btn">Check requirements →</button>
       </div>
     </form>`);
+
+  // ---- came from the chat wizard: everything is already answered, so count down ----
+  if(pre._countdown) startAutoSubmit(pre._countdown);
 
   // ---- PM list depends on the start date: someone free in August may be on leave in October ----
   $('#pl-start').addEventListener('change', async e=>{
@@ -1508,10 +1575,10 @@ async function runIntake(prompt, form, autoAssign, answers){
              answers, document_ids: PLAN_DOCS.map(d=>d.document_id), username: user()})});
     if(!r.ok) throw new Error('intake failed');
     a = await r.json();
-  }catch(e){ return generatePlan(prompt, form, autoAssign, answers); }   // never block on intake
+  }catch(e){ return runBlueprintCheck(prompt, form, autoAssign, answers); }   // never block on intake
 
   if(a.ready_to_plan || !(a.questions||[]).length)
-    return generatePlan(prompt, form, autoAssign, answers);
+    return runBlueprintCheck(prompt, form, autoAssign, answers);
 
   // ask the missing questions — with clickable options
   $('#modal').style.maxWidth = '760px';
@@ -1566,7 +1633,89 @@ async function runIntake(prompt, form, autoAssign, answers){
   };
 }
 
-async function generatePlan(prompt, form, autoAssign, answers){
+/* The blueprint raises real architectural decisions — which SSO provider, which
+   vector store, immutable audit logs or not. Those change the plan, so they get
+   ASKED here rather than listed after the fact. The blueprint is then handed to
+   the planner so it is not paid for twice. */
+async function runBlueprintCheck(prompt, form, autoAssign, answers){
+  answers = answers || {};
+  $('#modal').style.maxWidth = '760px';
+  openModal(`<h2>Working out the shape of this</h2>
+    <div class="dim" style="font-size:12.5px;margin:-8px 0 16px">
+      Classifying the project, choosing a stack and mapping the modules.</div>
+    <div class="sk" style="height:120px"></div>`);
+
+  let bp = null;
+  try{
+    const r = await fetch(`${AGENT}/blueprint`, {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({brief: prompt, answers,
+        document_ids: PLAN_DOCS.map(d=>d.document_id), username: user()})});
+    if(!r.ok) throw new Error('blueprint failed');
+    bp = await r.json();
+  }catch(e){ return generatePlan(prompt, form, autoAssign, answers, null); }
+
+  const opens = bp.open_questions || [];
+  const assumed = (bp.tech_stack||{}).assumed || [];
+  if(!opens.length && !assumed.length)
+    return generatePlan(prompt, form, autoAssign, answers, bp);
+
+  const st = bp.tech_stack || {};
+  const stackChips = ['frontend','backend','database','cloud','authentication','devops','ai']
+    .filter(k=>(st[k]||[]).length)
+    .map(k=>`<span class="chip">${st[k].join(', ')}</span>`).join('');
+
+  openModal(`
+    <h2>A few decisions before I plan</h2>
+    <div class="dim" style="font-size:12.5px;margin:-8px 0 14px">
+      These change the architecture and the estimates, so it is worth a moment now.</div>
+
+    <div class="card card-pad" style="margin-bottom:12px">
+      <div class="wrap">
+        <span class="chip ${CX_TONE[bp.complexity]||''}">${bp.complexity}</span>
+        ${bp.project_type?`<span class="chip violet">${bp.project_type}</span>`:''}
+        ${stackChips}
+      </div>
+    </div>
+
+    ${assumed.length?`
+      <div class="sec-t" style="margin-top:0">I assumed these — change any that are wrong</div>
+      <div class="wrap" style="margin-bottom:12px">
+        ${assumed.map((a,i)=>`<span class="chip amber">${txt(a)}</span>`).join('')}</div>
+      <div class="field" style="margin-bottom:14px">
+        <input class="inp" id="bq-assumed" placeholder="e.g. use Azure AD instead of Auth0 — leave blank to accept">
+      </div>`:''}
+
+    ${opens.length?`<div class="sec-t">Open questions</div>
+      <div style="max-height:38vh;overflow:auto;padding-right:4px">
+        ${opens.map((q,i)=>`<div class="field" style="margin-bottom:11px">
+          <label style="font-weight:550;line-height:1.5">${txt(q)}</label>
+          <input class="inp" data-bq="${i}" placeholder="Your answer — or leave blank and I'll decide">
+        </div>`).join('')}
+      </div>`:''}
+
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn ghost" id="bq-skip">Let AI decide everything</button>
+      <button class="btn" id="bq-go">Continue →</button>
+    </div>`);
+
+  const collect = (useAnswers) => {
+    const out = {...answers};
+    if(useAnswers){
+      const a = $('#bq-assumed');
+      if(a && a.value.trim()) out['technology'] = ((out['technology']||'') + ' ' + a.value.trim()).trim();
+      document.querySelectorAll('[data-bq]').forEach(el=>{
+        const v = el.value.trim();
+        if(v) out['decision_' + el.dataset.bq] = `${opens[el.dataset.bq]} → ${v}`;
+      });
+    }
+    return out;
+  };
+  $('#bq-go').onclick   = () => generatePlan(prompt, form, autoAssign, collect(true),  bp);
+  $('#bq-skip').onclick = () => generatePlan(prompt, form, autoAssign, collect(false), bp);
+}
+
+async function generatePlan(prompt, form, autoAssign, answers, blueprint){
   const d = form;
 
     // progress view
@@ -1611,7 +1760,8 @@ async function generatePlan(prompt, form, autoAssign, answers){
                               start_date: d.start_date || null,
                               end_date: d.end_date || null,
                               release_date: d.release_date || null,
-                              sprint_days: null})});   // the AI works out the cadence
+                              sprint_days: null,
+                              blueprint: blueprint || null})});   // cadence chosen by the AI
       if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || 'generation failed');
       const prop = await r.json();
       clearInterval(tick);
@@ -4235,47 +4385,47 @@ if(token()){
 .ai-fab .on{position:absolute;top:2px;right:2px;width:13px;height:13px;border-radius:50%;background:var(--success);border:2.5px solid var(--bg)}
 .ai-wrap{position:fixed;inset:0;z-index:80;display:none;background:rgba(15,23,42,.42);backdrop-filter:blur(4px)}
 .ai-wrap.open{display:block}
-.ai-shell{position:absolute;right:20px;bottom:20px;top:auto;width:min(440px,94vw);height:min(640px,86vh);
+.ai-shell{position:absolute;right:20px;bottom:20px;top:auto;width:min(390px,94vw);height:min(560px,82vh);
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r-xl);box-shadow:var(--sh-4);
   display:flex;flex-direction:column;overflow:hidden;transition:all var(--t)}
 .ai-shell.full{inset:24px;width:auto;height:auto;right:24px;bottom:24px}
-.ai-head{display:flex;align-items:center;gap:11px;padding:12px 16px;border-bottom:1px solid var(--border);flex:none}
-.ai-head .ava{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#5B5CEB,#8B5CF6);
+.ai-head{display:flex;align-items:center;gap:9px;padding:9px 13px;border-bottom:1px solid var(--border);flex:none}
+.ai-head .ava{width:29px;height:29px;border-radius:9px;background:linear-gradient(135deg,#5B5CEB,#8B5CF6);
   display:grid;place-items:center;color:#fff;flex:none}
-.ai-head .ttl{font-size:13.5px;font-weight:680;line-height:1.25}
-.ai-head .st{font-size:10.5px;color:var(--text-3);display:flex;align-items:center;gap:5px}
+.ai-head .ttl{font-size:12.5px;font-weight:680;line-height:1.25}
+.ai-head .st{font-size:10px;color:var(--text-3);display:flex;align-items:center;gap:5px}
 .ai-head .st i{width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block}
 .ai-head .acts{margin-left:auto;display:flex;gap:2px}
 .ai-body{flex:1;display:flex;min-height:0}
-.ai-side{width:190px;flex:none;border-right:1px solid var(--border);overflow-y:auto;padding:10px;display:none}
+.ai-side{width:172px;flex:none;border-right:1px solid var(--border);overflow-y:auto;padding:10px;display:none}
 .ai-shell.full .ai-side{display:block}
 .ai-side .h{font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-3);padding:8px 8px 5px}
-.ai-side .th{padding:8px 10px;border-radius:8px;font-size:12px;cursor:pointer;margin-bottom:2px;
+.ai-side .th{padding:6px 9px;border-radius:8px;font-size:11.5px;cursor:pointer;margin-bottom:2px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ai-side .th:hover{background:var(--surface-2)}
 .ai-side .th.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
 .ai-main{flex:1;display:flex;flex-direction:column;min-width:0}
-.ai-msgs{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:16px;background:var(--bg)}
+.ai-msgs{flex:1;overflow-y:auto;padding:13px;display:flex;flex-direction:column;gap:11px;background:var(--bg)}
 .ai-art{width:320px;flex:none;border-left:1px solid var(--border);overflow-y:auto;padding:14px;display:none;background:var(--surface)}
 .ai-shell.full .ai-art.show{display:block}
-.m{max-width:82%;font-size:13.5px;line-height:1.62;animation:fade .25s ease}
-.m.u{align-self:flex-end;background:linear-gradient(135deg,#5B5CEB,#6D5CF5);color:#fff;padding:11px 15px;
+.m{max-width:86%;font-size:12.5px;line-height:1.55;animation:fade .25s ease}
+.m.u{align-self:flex-end;background:linear-gradient(135deg,#5B5CEB,#6D5CF5);color:#fff;padding:8px 12px;
   border-radius:16px 16px 5px 16px;box-shadow:0 2px 10px rgba(91,92,235,.26)}
 .m.a{align-self:flex-start;width:100%;max-width:100%}
 .m.a .bubble{background:var(--surface);border:1px solid var(--border);border-radius:5px 16px 16px 16px;
-  padding:13px 16px;box-shadow:var(--sh-1)}
-.m.a .who{display:flex;align-items:center;gap:7px;margin-bottom:7px;font-size:11px;font-weight:650;color:var(--text-3)}
-.m.a .who .d{width:18px;height:18px;border-radius:6px;background:linear-gradient(135deg,#5B5CEB,#8B5CF6);display:grid;place-items:center;font-size:9px;color:#fff}
-.m table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;margin:9px 0;
+  padding:10px 12px;box-shadow:var(--sh-1)}
+.m.a .who{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:10px;font-weight:650;color:var(--text-3)}
+.m.a .who .d{width:16px;height:16px;border-radius:6px;background:linear-gradient(135deg,#5B5CEB,#8B5CF6);display:grid;place-items:center;font-size:9px;color:#fff}
+.m table{width:100%;border-collapse:separate;border-spacing:0;font-size:11px;margin:7px 0;
   border:1px solid var(--border);border-radius:10px;overflow:hidden}
-.m th{background:var(--surface-2);padding:6px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;
+.m th{background:var(--surface-2);padding:5px 8px;font-size:9.5px;text-transform:uppercase;letter-spacing:.4px;
   color:var(--text-3);text-align:left;border-bottom:1px solid var(--border)}
-.m td{padding:6px 10px;border-bottom:1px solid var(--border)}
+.m td{padding:5px 8px;border-bottom:1px solid var(--border)}
 .m tr:last-child td{border-bottom:none}
 .m pre{background:#0F172A;color:#CBD5E1;padding:11px 13px;border-radius:10px;font-size:11.5px;overflow-x:auto;margin:8px 0;white-space:pre-wrap}
 .m code{background:var(--surface-2);padding:1px 5px;border-radius:4px;font-size:12px}
-.steps{background:var(--surface-2);border-radius:12px;padding:10px 12px;margin-bottom:9px}
-.step{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:3px 0;color:var(--text-2)}
+.steps{background:var(--surface-2);border-radius:10px;padding:8px 10px;margin-bottom:7px}
+.step{display:flex;align-items:center;gap:7px;font-size:10.5px;padding:3px 0;color:var(--text-2)}
 .step .ic{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:9px;flex:none;
   background:var(--primary);color:#fff;font-weight:700}
 .step.done .ic{background:var(--success)}
@@ -4286,24 +4436,24 @@ if(token()){
 .acts-row button{font-size:11.5px;padding:5px 11px;border-radius:99px;border:1px solid var(--border);
   background:var(--surface);color:var(--text-2);transition:all 150ms}
 .acts-row button:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-soft)}
-.ai-sug{padding:10px 14px;border-top:1px solid var(--border);background:var(--surface);display:flex;gap:6px;flex-wrap:wrap}
-.ai-sug button{font-size:11.5px;padding:6px 12px;border-radius:99px;border:1px solid var(--border);
+.ai-sug{padding:8px 11px;border-top:1px solid var(--border);background:var(--surface);display:flex;gap:6px;flex-wrap:wrap}
+.ai-sug button{font-size:10.5px;padding:5px 10px;border-radius:99px;border:1px solid var(--border);
   background:var(--surface);color:var(--text-2);transition:all 150ms}
 .ai-sug button:hover{border-color:var(--primary);color:var(--primary);transform:translateY(-1px)}
-.ai-input{padding:12px 14px 14px;border-top:1px solid var(--border);background:var(--surface)}
+.ai-input{padding:9px 11px 11px;border-top:1px solid var(--border);background:var(--surface)}
 .ai-box{display:flex;align-items:flex-end;gap:9px;background:var(--surface-2);border:1.5px solid transparent;
   border-radius:16px;padding:7px 9px 7px 13px;transition:all 150ms}
 .ai-box:focus-within{background:var(--surface);border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
-.ai-box textarea{flex:1;border:none;background:transparent;outline:none;resize:none;font-size:13.5px;
+.ai-box textarea{flex:1;border:none;background:transparent;outline:none;resize:none;font-size:12.5px;
   max-height:120px;min-height:24px;padding:6px 0}
 .ai-tools{display:flex;gap:2px;align-items:center}
-.ai-tools button{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--text-3);font-size:14px}
+.ai-tools button{width:27px;height:27px;border-radius:8px;display:grid;place-items:center;color:var(--text-3);font-size:14px}
 .ai-tools button:hover{background:var(--surface);color:var(--text)}
 .ai-tools button.on{background:var(--primary-soft);color:var(--primary)}
-.ai-send{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#5B5CEB,#8B5CF6);
+.ai-send{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#5B5CEB,#8B5CF6);
   color:#fff;display:grid;place-items:center;flex:none}
 .ai-send:disabled{opacity:.45}
-.typing{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--text-3);font-style:italic}
+.typing{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-3);font-style:italic}
 .typing i{width:6px;height:6px;border-radius:50%;background:var(--primary);animation:bl 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 @keyframes bl{0%,80%,100%{opacity:.25}40%{opacity:1}}
@@ -4478,14 +4628,257 @@ function debugBlock(d){
     ${sql?`<div class="dim" style="font-size:9.5px;font-weight:700;letter-spacing:.5px;margin:8px 0 4px">GENERATED SQL</div>${sql}`:''}
   </div>`;
 }
+/* =======================================================================
+   New-project wizard — asks ONE question at a time, right in the chat, with
+   the real control for each answer (dropdowns, date pickers, file upload).
+   When everything is collected it opens the AI Delivery Plan pre-filled and
+   counts down to auto-submit.
+
+   Deliberately driven by the UI, not the model: these are the exact fields
+   the form validates, so they must be asked exactly, every time.
+   ======================================================================= */
+let WIZ = null;
+
+const WIZ_STEPS = [
+  {key:'prompt',      type:'text',   required:true,
+   q:"What needs to be built? Describe it in a sentence or two.",
+   placeholder:"e.g. An AI customer-support assistant with RAG over the client's docs. React front end, FastAPI backend, deploy on AWS."},
+  {key:'client_id',   type:'client', required:true,
+   q:"Which client is this for?"},
+  {key:'start_date',  type:'date',   required:true,
+   q:"When does it start?", def:()=>new Date().toISOString().slice(0,10)},
+  {key:'end_date',    type:'date',   required:false,
+   q:"Is there a deadline? You can skip this and I'll work one out."},
+  {key:'has_docs',    type:'yesno',  required:false,
+   q:"Do you have any requirement documents — PRD, BRD, SRS or notes?"},
+  {key:'documents',   type:'files',  required:false, onlyIf:d=>d.has_docs === 'Yes',
+   q:"Drop them here and I'll read them as the authoritative requirements."},
+  {key:'preferred_pm_id', type:'pm',  required:false,
+   q:"Who should manage this project?"},
+  {key:'auto_assign', type:'choice', required:false, options:['Yes, generate everything','No, just the proposal'],
+   q:"Shall I also generate modules, tasks, staffing and the sprint plan?"},
+];
+
+/* "I want to create a new project" is intent, not a description — using it as the
+   brief would produce a garbage plan. Only seed when there is real content left
+   after the trigger phrase is removed. */
+function usableSeed(seed){
+  if(!seed) return null;
+  const rest = seed
+    .replace(/\b(i (would like|want|need) to|can you|please|let'?s)\b/gi, '')
+    .replace(/\b(create|start|set ?up|begin|make|build|plan)\b\s*(a |an |new )*\s*(project|engagement|delivery plan)\b/gi, '')
+    .replace(/[^a-z0-9]+/gi, ' ')
+    .trim();
+  return rest.length >= 25 ? seed.trim() : null;
+}
+
+function startProjectWizard(seed){
+  WIZ = {i:0, data:{}, docs:[], clients:[], pms:[]};
+  const s = usableSeed(seed);
+  if(s) WIZ.data.prompt = s;
+  openAI();
+  aiBot("Let's set this up. I'll ask one thing at a time — it takes about 30 seconds.");
+  wizNext();
+}
+
+function wizCancel(){
+  WIZ = null;
+  aiBot("Cancelled. Nothing was created.");
+}
+
+async function wizNext(){
+  if(!WIZ) return;
+  while(WIZ.i < WIZ_STEPS.length){
+    const step = WIZ_STEPS[WIZ.i];
+    if(step.key in WIZ.data || (step.onlyIf && !step.onlyIf(WIZ.data))){ WIZ.i++; continue; }
+    return wizAsk(step);
+  }
+  return wizFinish();
+}
+
+function wizAnswer(key, value, label){
+  if(!WIZ) return;
+  WIZ.data[key] = value;
+  if(label) aiUser(label);
+  const box = $('#wiz-box'); if(box) box.remove();
+  WIZ.i++;
+  wizNext();
+}
+
+async function wizAsk(step){
+  const msgs = $('#ai-msgs');
+  aiBot(step.q);
+
+  const box = document.createElement('div');
+  box.className = 'card card-pad'; box.id = 'wiz-box';
+  box.style.cssText = 'margin:0 12px 10px;font-size:12.5px';
+  msgs.appendChild(box);
+
+  const skip = step.required ? '' :
+    `<button class="btn ghost sm" onclick="wizAnswer('${step.key}', null, 'Skip')">Skip</button>`;
+  const cancel = `<button class="btn ghost sm" onclick="wizCancel()">Cancel</button>`;
+
+  if(step.type === 'text'){
+    box.innerHTML = `<textarea id="wiz-in" class="inp" style="width:100%;min-height:64px;padding:8px"
+        placeholder="${step.placeholder||''}"></textarea>
+      <div class="wrap" style="margin-top:7px">
+        <button class="btn sm" onclick="wizText('${step.key}')">Continue →</button>${skip}${cancel}</div>`;
+    $('#wiz-in').focus();
+
+  } else if(step.type === 'date'){
+    const d = step.def ? step.def() : '';
+    box.innerHTML = `<input id="wiz-in" class="inp" type="date" value="${d}" style="width:190px">
+      <div class="wrap" style="margin-top:7px">
+        <button class="btn sm" onclick="wizText('${step.key}')">Continue →</button>${skip}${cancel}</div>`;
+
+  } else if(step.type === 'yesno'){
+    box.innerHTML = `<div class="wrap">
+      <button class="btn sm" onclick="wizAnswer('${step.key}','Yes','Yes')">Yes</button>
+      <button class="btn ghost sm" onclick="wizAnswer('${step.key}','No','No')">No</button>${cancel}</div>`;
+
+  } else if(step.type === 'choice'){
+    box.innerHTML = `<div class="wrap">${step.options.map((o,i)=>
+      `<button class="btn ${i?'ghost ':''}sm" onclick="wizAnswer('${step.key}', ${i===0}, '${o}')">${o}</button>`).join('')}${cancel}</div>`;
+
+  } else if(step.type === 'client'){
+    box.innerHTML = `<div class="dim">Loading clients…</div>`;
+    if(!WIZ.clients.length){
+      try{ WIZ.clients = await (await fetch(`${AGENT}/clients`)).json(); }catch(e){ WIZ.clients = []; }
+    }
+    box.innerHTML = `<select id="wiz-in" class="inp" style="width:100%">
+        <option value="">Select a client</option>
+        ${WIZ.clients.map(c=>`<option value="${c.client_id}">${c.name}</option>`).join('')}
+      </select>
+      <div class="wrap" style="margin-top:7px">
+        <button class="btn sm" onclick="wizPick('${step.key}')">Continue →</button>${cancel}</div>`;
+
+  } else if(step.type === 'pm'){
+    box.innerHTML = `<div class="dim">Checking who's available…</div>`;
+    WIZ.pms = await loadPMs(WIZ.data.start_date || '');
+    box.innerHTML = `<select id="wiz-in" class="inp" style="width:100%">${pmOptions(WIZ.pms)}</select>
+      <div class="wrap" style="margin-top:7px">
+        <button class="btn sm" onclick="wizPick('${step.key}')">Continue →</button>${cancel}</div>`;
+
+  } else if(step.type === 'files'){
+    box.innerHTML = `
+      <div class="dropzone" id="wiz-drop">
+        <span>📎 Drop files or <b style="color:var(--primary)">browse</b></span>
+        <span class="dim" style="font-size:10.5px">PDF · DOCX · TXT · MD</span>
+        <input type="file" id="wiz-file" multiple style="display:none"
+               accept=".pdf,.docx,.txt,.md,.csv,.json"></div>
+      <div id="wiz-files" class="wrap" style="margin-top:6px"></div>
+      <div class="wrap" style="margin-top:7px">
+        <button class="btn sm" onclick="wizAnswer('documents', WIZ.docs, WIZ.docs.length+' file(s) uploaded')">Continue →</button>${skip}${cancel}</div>`;
+    const drop = $('#wiz-drop'), input = $('#wiz-file');
+    drop.onclick = ()=> input.click();
+    drop.ondragover = e=>{ e.preventDefault(); drop.style.borderColor='var(--primary)'; };
+    drop.ondragleave = ()=>{ drop.style.borderColor=''; };
+    drop.ondrop = e=>{ e.preventDefault(); drop.ondragleave(); wizUpload(e.dataTransfer.files); };
+    input.onchange = ()=> wizUpload(input.files);
+  }
+  msgs.scrollTop = 1e9;
+}
+
+function wizText(key){
+  const el = $('#wiz-in'); const v = (el.value||'').trim();
+  const step = WIZ_STEPS.find(s=>s.key===key);
+  if(step.required && !v){ el.focus(); return; }
+  wizAnswer(key, v || null, v || 'Skip');
+}
+function wizPick(key){
+  const el = $('#wiz-in'), v = el.value;
+  const step = WIZ_STEPS.find(s=>s.key===key);
+  if(step.required && !v){ el.focus(); return; }
+  const label = v ? el.selectedOptions[0].textContent : 'Let AI choose';
+  if(key === 'client_id' && v) WIZ.data.client_name = label.split(' — ')[0].trim();
+  wizAnswer(key, v ? +v : null, label);
+}
+
+async function wizUpload(files){
+  const list = $('#wiz-files');
+  for(const f of files){
+    const chip = document.createElement('span');
+    chip.className = 'chip'; chip.textContent = `⏳ ${f.name}`; list.appendChild(chip);
+    try{
+      const fd = new FormData();
+      fd.append('file', f); fd.append('username', user());
+      const r = await fetch(`${AGENT}/documents/upload`, {method:'POST', body: fd});
+      if(!r.ok) throw new Error();
+      const doc = await r.json();
+      WIZ.docs.push(doc);
+      chip.className = 'chip ' + (doc.readable ? 'green' : 'amber');
+      chip.textContent = `${doc.readable?'✓':'⚠'} ${doc.doc_type}: ${f.name}`;
+    }catch(e){ chip.className = 'chip red'; chip.textContent = `✕ ${f.name}`; }
+  }
+}
+
+/* Everything collected — open the form pre-filled, then count down to submit. */
+function wizFinish(){
+  const d = WIZ.data, docs = WIZ.docs;
+  const summary = [
+    `**${d.client_name || 'Client'}** · starts ${fmtDate(d.start_date)}`,
+    d.end_date ? `deadline ${fmtDate(d.end_date)}` : 'no fixed deadline',
+    docs.length ? `${docs.length} document(s)` : 'no documents',
+    d.preferred_pm_id ? 'PM chosen by you' : 'PM chosen by AI',
+  ].join(' · ');
+  aiBot(`Got everything. ${summary}\n\nOpening the AI Delivery Plan with this filled in.`);
+
+  // Get out of the way — the chat panel sits over the form it just filled in.
+  $('#ai-wrap').classList.remove('open');
+
+  aiPlanner({...d, _docs: docs, _countdown: 30});
+  WIZ = null;
+}
+
+/* The assistant can also hand off directly, without the wizard. */
+const AI_ACTIONS = {
+  ai_delivery_plan: {
+    label: '✨ Set up the project',
+    run: (seed) => startProjectWizard(seed),
+  },
+};
+
+function runAiAction(action, seed){
+  if(!action || action.type !== 'open_form') return;
+  const a = AI_ACTIONS[action.form];
+  if(!a) return;
+  setTimeout(()=> a.run(seed), 400);
+}
+
+/* Safety net: if the model forgets the token, catch the obvious phrasings here. */
+const NEW_PROJECT_RE = /\b(create|start|set ?up|begin|make|build|plan)\b[^.?!]{0,40}\b(a |an |new )?(project|engagement|delivery plan)\b/i;
+const NOT_NEW_RE = /\b(existing|this project|proposal|task|tasks|approve|reject|status|report|update)\b/i;
+
+function looksLikeNewProject(msg){
+  return NEW_PROJECT_RE.test(msg) && !NOT_NEW_RE.test(msg);
+}
+
+/* "Create a task from this" only makes sense on a substantive answer. Under a
+   wizard step or a one-line question it is noise, and the literal string carried
+   no context anyway — so it now quotes the message it was clicked on. */
+function botActions(text){
+  const t = (text||'').trim();
+  const isQuestion = /\?\s*$/.test(t);
+  const isShort    = t.length < 140;
+  const inWizard   = typeof WIZ !== 'undefined' && WIZ !== null;
+  // nothing to copy or act on when the assistant is simply asking you something
+  if(inWizard || isQuestion) return '';
+
+  const copy = `<button onclick="navigator.clipboard.writeText(this.closest('.m').innerText);toast('Copied','ok')">⧉ Copy</button>`;
+  if(isShort) return `<div class="acts-row">${copy}</div>`;
+
+  const quoted = t.slice(0, 400).replace(/'/g, "\\'").replace(/\n/g, ' ');
+  return `<div class="acts-row">
+      <button onclick="aiSend('Create a task from this: ${quoted}')">＋ Create task</button>
+      <button onclick="aiSend('Who should work on this? ${quoted}')">👤 Suggest assignee</button>
+      ${copy}
+    </div>`;
+}
+
 function aiBot(text, tools, debug, followups){
   const wrap = document.createElement('div'); wrap.className='m a'; wrap._debug = debug;
   const srcs = (tools||[]).length ? `<div class="srcs">${[...new Set(tools)].map(t=>`<span class="s">🔧 ${t}</span>`).join('')}</div>` : '';
-  const actions = `<div class="acts-row">
-      <button onclick="aiSend('Create a task from this')">＋ Create task</button>
-      <button onclick="aiSend('Who should work on this?')">👤 Suggest assignee</button>
-      <button onclick="navigator.clipboard.writeText(this.closest('.m').innerText);toast('Copied','ok')">⧉ Copy</button>
-    </div>`;
+  const actions = botActions(text);
   wrap.innerHTML = `<div class="who"><span class="d">AI</span>Copilot</div>
     <div class="bubble">${md(text)}${srcs}${actions}${aiDebug()&&debug?debugBlock(debug):''}</div>`;
   $('#ai-msgs').appendChild(wrap); $('#ai-msgs').scrollTop = 1e9;
@@ -4556,6 +4949,9 @@ async function aiSend(text){
     think.remove();
     aiBot(final.reply, (final.tool_calls||[]).map(t=>t.tool), final.debug);
     aiSuggest(final.followups, final.reply_mode, final.reply_multi);
+    // the model's token wins; the regex is only a fallback if it forgot
+    runAiAction(final.action
+      || (looksLikeNewProject(text) ? {type:'open_form', form:'ai_delivery_plan'} : null), text);
   }catch(e){
     think.remove();
     aiBot("Sorry, I couldn't process that just now. Please try again in a moment. 🙏");

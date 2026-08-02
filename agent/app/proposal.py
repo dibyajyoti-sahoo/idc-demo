@@ -249,7 +249,7 @@ def create(prompt: str, client_name: str | None = None, username: str = "system"
            document_ids: list[int] | None = None, preferred_pm_id: int | None = None,
            start_date: str | None = None, end_date: str | None = None,
            release_date: str | None = None, sprint_days: int | None = None,
-           client_id: int | None = None) -> dict:
+           client_id: int | None = None, blueprint: dict | None = None) -> dict:
     """Draft a proposal. Writes ONLY to project_proposal — no project/tasks created.
 
     Uses the intake answers, uploaded PRD/BRD/SRS text and the requested dates.
@@ -291,7 +291,9 @@ def create(prompt: str, client_name: str | None = None, username: str = "system"
     bp = None
     try:
         from . import blueprint as bplib
-        bp = bplib.analyze(brief, answers, doc_text, username, tracker=meter)
+        # reuse a blueprint the caller already paid for (the UI runs it first so it
+        # can put the open questions to the user BEFORE anything is generated)
+        bp = blueprint or bplib.analyze(brief, answers, doc_text, username, tracker=meter)
         log.info("blueprint: %s complexity, %d modules, %d features, %d roles",
                  bp["complexity"], bp["totals"]["modules"], bp["totals"]["features"],
                  bp["totals"]["roles"])

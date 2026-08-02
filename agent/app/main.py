@@ -135,6 +135,42 @@ def langfuse_handler():
         return None
 
 
+def join_blocks(raw) -> str:
+    """Flatten LLM content to text.
+
+    The model sometimes returns the same paragraph in two content blocks, which a
+    naive join prints twice. Skip a block whose text we already have.
+    """
+    if not isinstance(raw, list):
+        return str(raw or "")
+    out: list[str] = []
+    for b in raw:
+        t = b.get("text", "") if isinstance(b, dict) else str(b)
+        t = (t or "").strip()
+        if not t:
+            continue
+        if any(t == prev or t in prev for prev in out):
+            continue
+        out.append(t)
+    return "\n\n".join(out)
+
+
+# The assistant can ask the UI to open a screen instead of doing the work in chat.
+# It emits a token at the end of its reply; we strip it and return a structured action.
+UI_ACTIONS = {
+    "[[OPEN_DELIVERY_PLAN]]": {"type": "open_form", "form": "ai_delivery_plan",
+                               "label": "Open the AI Delivery Plan"},
+}
+
+
+def extract_action(reply: str) -> tuple[str, dict | None]:
+    """Pull any UI action token out of the reply. Returns (clean_reply, action)."""
+    for token, action in UI_ACTIONS.items():
+        if token in reply:
+            return reply.replace(token, "").strip(), action
+    return reply, None
+
+
 class Replies(BaseModel):
     mode: str = Field(default="followup",
                       description="'answer' if the assistant asked the user a question, "
@@ -246,11 +282,7 @@ async def chat(body: ChatIn):
     messages = result.get("messages", [])
     raw = messages[-1].content if messages else ""
     # normalize: content may be a string or a list of content blocks
-    if isinstance(raw, list):
-        reply = "".join(
-            b.get("text", "") if isinstance(b, dict) else str(b) for b in raw)
-    else:
-        reply = str(raw)
+    reply = join_blocks(raw)
     tool_calls = [
         {"tool": tc["name"], "args": tc.get("args", {})}
         for m in messages
@@ -269,6 +301,7 @@ async def chat(body: ChatIn):
                      for i, tc in enumerate(tool_calls)],
     }
     memory.add_message(thread_id, "user", body.message)
+    reply, ui_action = extract_action(reply)
     memory.add_message(thread_id, "assistant", reply, meta={
         "tools": sorted({tc["tool"] for tc in tool_calls}),
         "sql": [s.get("sql") for s in executed_sql if s.get("sql")],
@@ -282,6 +315,7 @@ async def chat(body: ChatIn):
             "tool_calls": tool_calls[-20:],
             "followups": replies["options"],
             "reply_mode": replies["mode"], "reply_multi": replies["multi"],
+            "action": ui_action,
             "debug": debug}
 
 
@@ -354,8 +388,7 @@ async def chat_stream(body: ChatIn):
 
             messages = result.get("messages", [])
             raw = messages[-1].content if messages else ""
-            reply = ("".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in raw)
-                     if isinstance(raw, list) else str(raw))
+            reply = join_blocks(raw)
             tool_calls = [{"tool": tc["name"], "args": tc.get("args", {})}
                           for m in messages for tc in (getattr(m, "tool_calls", None) or [])]
 
@@ -377,7 +410,9 @@ async def chat_stream(body: ChatIn):
             memory.maybe_summarize(thread_id)
 
             replies = suggest_replies(body.message, reply)
+            reply, ui_action = extract_action(reply)
             emit({"type": "final", "thread_id": thread_id, "reply": reply,
+                  "action": ui_action,
                   "tool_calls": tool_calls[-20:],
                   "followups": replies["options"],
                   "reply_mode": replies["mode"], "reply_multi": replies["multi"],
@@ -418,6 +453,7 @@ class ProposalIn(BaseModel):
     end_date: str | None = None
     release_date: str | None = None
     sprint_days: int | None = None     # None → the AI works out the cadence
+    blueprint: dict | None = None      # reuse one already computed, don't pay twice
 
 
 class IntakeIn(BaseModel):
@@ -831,7 +867,8 @@ def propose(body: ProposalIn):
         return proposal.create(body.prompt, body.client_name, body.username, body.auto_staff,
                                body.answers, body.document_ids, body.preferred_pm_id,
                                body.start_date, body.end_date, body.release_date,
-                               body.sprint_days, client_id=body.client_id)
+                               body.sprint_days, client_id=body.client_id,
+                               blueprint=body.blueprint)
     except Exception as e:
         logging.getLogger("proposal").exception("draft failed")
         raise HTTPException(500, f"proposal draft failed: {e}")
