@@ -7,8 +7,9 @@ EMBED_DIM = 768
 
 # Assignment engine weights & work-life balance constraints
 WEIGHTS = {
-    "role_fit": 0.25,          # designation must match the kind of work
-    "skill_match": 0.25,
+    "role_fit": 0.22,          # designation must match the kind of work
+    "seniority_fit": 0.18,     # complexity must match the person's level, both ways
+    "skill_match": 0.22,
     "free_capacity": 0.15,
     "past_performance": 0.10,
     "research_familiarity": 0.15,

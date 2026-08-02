@@ -13,6 +13,7 @@ similar-task embeddings matched, with similarity scores — so the assignment
 is explainable and referenceable.
 """
 
+import re
 from datetime import date
 
 from . import designations as roles
@@ -70,7 +71,8 @@ def recommend_for_spec(task_name: str, description: str = "", complexity: str = 
     disciplines = roles.classify_task(task_name, description, required_skills)
     scored, excluded = _score_candidates(vec, reqs, float(estimated_days or 3.0),
                                          days_left, exclude_task_id=None,
-                                         task_disciplines=disciplines)
+                                         task_disciplines=disciplines,
+                                         complexity=complexity)
     return {
         "task": {"task_name": task_name, "complexity": complexity,
                  "disciplines": disciplines,
@@ -100,7 +102,8 @@ def recommend_assignees(task_id: int, top_n: int = 5) -> dict:
                                       [{"name": r["name"]} for r in reqs])
     scored, excluded = _score_candidates(vec, reqs, est_days, days_left,
                                          exclude_task_id=task_id,
-                                         task_disciplines=disciplines)
+                                         task_disciplines=disciplines,
+                                         complexity=task.get("complexity") or "Medium")
     return {
         "task": {"task_id": task_id, "task_name": task["task_name"], "status": task["status"],
                  "disciplines": disciplines,
@@ -113,9 +116,48 @@ def recommend_assignees(task_id: int, top_n: int = 5) -> dict:
     }
 
 
+# ---- seniority ↔ complexity ----------------------------------------------
+# Every task went to an Architect or an SRE because experience only ever helped.
+# It should help on hard work and HURT on simple work: a 15-year architect writing
+# CRUD screens is expensive, blocks the hard work, and gives juniors nothing to do.
+COMPLEXITY_LEVEL = {"easy": 1, "low": 1, "simple": 1,
+                    "medium": 2, "moderate": 2,
+                    "hard": 3, "high": 3, "complex": 3,
+                    "very high": 4, "critical": 4}
+SENIOR_HINT = re.compile(r"architect|principal|staff|head of|director|vp\b", re.I)
+LEAD_HINT_A = re.compile(r"lead|manager", re.I)
+
+
+def seniority_level(designation: str | None, years: float) -> int:
+    """1 junior · 2 mid · 3 senior · 4 principal/architect."""
+    d = designation or ""
+    if SENIOR_HINT.search(d):
+        return 4
+    if LEAD_HINT_A.search(d) or years >= 10:
+        return 3
+    if years >= 4:
+        return 2
+    return 1
+
+
+def seniority_fit(level: int, need: int) -> tuple[float, str]:
+    """1.0 = right level. Under-qualified is risky; over-qualified is waste."""
+    gap = level - need
+    if gap == 0:
+        return 1.0, "right level for this work"
+    if gap == 1:
+        return 0.85, "slightly more senior than needed"
+    if gap == -1:
+        return 0.55, "a stretch — will need support"
+    if gap >= 2:
+        return 0.30, "over-qualified; better used on the hard work"
+    return 0.20, "under-qualified for this complexity"
+
+
 def _score_candidates(vec: str, reqs: list[dict], est_days: float,
                       days_left: int | None, exclude_task_id: int | None,
-                      task_disciplines: list[str] | None = None):
+                      task_disciplines: list[str] | None = None,
+                      complexity: str = "Medium"):
     """Shared scoring core used by both live tasks and proposal specs."""
     task_disciplines = task_disciplines or []
     # ---- candidates with free capacity + active project count ----
@@ -235,7 +277,12 @@ def _score_candidates(vec: str, reqs: list[dict], est_days: float,
         if c["active_projects"] >= MAX_ACTIVE_PROJECTS:
             burnout = min(1.0, burnout + 0.3)
 
+        need = COMPLEXITY_LEVEL.get(str(complexity).lower(), 2)
+        level = seniority_level(c.get("designation"), float(c.get("experience_years") or 0))
+        sen_score, sen_note = seniority_fit(level, need)
+
         score = (WEIGHTS["role_fit"] * role_fit
+                 + WEIGHTS["seniority_fit"] * sen_score
                  + WEIGHTS["skill_match"] * skill_score
                  + WEIGHTS["free_capacity"] * capacity_score
                  + WEIGHTS["past_performance"] * perf_score
@@ -252,8 +299,11 @@ def _score_candidates(vec: str, reqs: list[dict], est_days: float,
             "active_projects": c["active_projects"],
             "score": round(score, 4),
             "role_fit_note": roles.explain(c.get("designation"), task_disciplines),
+            "seniority": {1: "Junior", 2: "Mid", 3: "Senior", 4: "Principal"}[level],
+            "seniority_note": sen_note,
             "score_breakdown": {
                 "role_fit": round(role_fit, 3),
+                "seniority_fit": round(sen_score, 3),
                 "skill_match": round(skill_score, 3),
                 "free_capacity": round(capacity_score, 3),
                 "past_performance": round(perf_score, 3),

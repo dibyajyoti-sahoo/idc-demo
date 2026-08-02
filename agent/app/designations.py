@@ -138,20 +138,74 @@ SKILL_DISCIPLINE = {
 }
 
 
+# The planner writes skills as disciplines ("Backend Engineering", "QA Engineering",
+# "Solution Architecture"), not as tools. Without these, a build task that mentions
+# "sprint planning" scored as PLANNING work and landed on a Product Manager.
+SKILL_PHRASE = [
+    ("frontend", "frontend"), ("front end", "frontend"), ("ui/ux", "design"),
+    ("ux ", "design"), ("ui design", "design"), ("visual design", "design"),
+    ("backend", "backend"), ("back end", "backend"), ("api design", "backend"),
+    ("database", "data"), ("data engineering", "data"), ("data science", "ml"),
+    ("data analysis", "data"), ("analytics", "data"),
+    ("machine learning", "ml"), ("llm", "ai"), ("ai engineering", "ai"),
+    ("prompt", "ai"), ("devops", "devops"), ("sre", "devops"), ("cloud", "cloud"),
+    ("infrastructure", "devops"), ("security testing", "qa"), ("security", "security"),
+    ("qa", "qa"), ("quality", "qa"), ("test automation", "automation"),
+    ("testing", "qa"), ("performance", "performance"),
+    ("architecture", "architecture"), ("architect", "architecture"),
+    ("mobile", "mobile"), ("android", "mobile"), ("ios", "mobile"),
+    ("technical writing", "documentation"), ("documentation", "documentation"),
+    ("product management", "requirements"), ("business analysis", "requirements"),
+    ("project management", "management"), ("scrum", "management"),
+    ("stakeholder", "management"), ("release", "release"),
+]
+
+SKILL_WEIGHT = 3.0      # what a task NEEDS beats what its title happens to say
+TEXT_WEIGHT = 1.0
+
+
+def skill_discipline(name: str) -> str | None:
+    """Map one required skill to a discipline — exact tool first, then phrase."""
+    n = (name or "").lower().strip()
+    if n in SKILL_DISCIPLINE:
+        return SKILL_DISCIPLINE[n]
+    for phrase, disc in SKILL_PHRASE:
+        if phrase in n:
+            return disc
+    return None
+
+
 def classify_task(task_name: str, description: str = "",
                   required_skills: list | None = None) -> list[str]:
-    """Which disciplines does this task belong to? Ordered by strength."""
+    """Which disciplines does this task belong to? Ordered by strength.
+
+    Required skills dominate. "Build the sprint-planning screen" is frontend and
+    backend work that happens to be *about* planning — the skills say so, the title
+    does not.
+    """
     text = f"{task_name} {description}".lower()
     scores: dict[str, float] = {}
     for disc, words in KEYWORDS.items():
         hits = sum(1 for w in words if w in text)
         if hits:
-            scores[disc] = scores.get(disc, 0) + hits * 1.0
+            scores[disc] = scores.get(disc, 0) + hits * TEXT_WEIGHT
+
+    skill_discs: set[str] = set()
     for s in (required_skills or []):
-        name = (s.get("name") if isinstance(s, dict) else str(s)).lower()
-        d = SKILL_DISCIPLINE.get(name)
+        name = (s.get("name") if isinstance(s, dict) else str(s))
+        d = skill_discipline(name)
         if d:
-            scores[d] = scores.get(d, 0) + 1.5
+            skill_discs.add(d)
+            scores[d] = scores.get(d, 0) + SKILL_WEIGHT
+
+    # A task needing engineering skills is engineering work, whatever it is about.
+    BUILD = {"frontend", "backend", "mobile", "data", "ml", "ai", "devops",
+             "cloud", "qa", "automation", "design", "security", "architecture"}
+    if skill_discs & BUILD:
+        for soft in ("planning", "management", "requirements", "analysis"):
+            if soft in scores and soft not in skill_discs:
+                scores.pop(soft)
+
     if not scores:
         return []
     return [d for d, _ in sorted(scores.items(), key=lambda x: -x[1])][:3]
@@ -188,11 +242,14 @@ def fit(designation: str | None, task_disciplines: list[str]) -> float:
     mine = disciplines_for(designation)
     if not mine:
         return 0.4                      # unknown designation → mildly penalised
+    # The PRIMARY discipline is what the task actually is. Matching only a tertiary
+    # one is not enough to qualify — that is how a Product Manager ended up owning
+    # backend build work because the task also touched "project management".
+    WEIGHTS = (1.0, 0.55, 0.25)
     best = 0.0
     for i, d in enumerate(task_disciplines):
-        weight = 1.0 - (i * 0.2)        # primary discipline matters most
         if d in mine:
-            best = max(best, weight)
+            best = max(best, WEIGHTS[i] if i < len(WEIGHTS) else 0.15)
     if best:
         return min(1.0, best)
     # related-discipline partial credit

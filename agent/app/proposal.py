@@ -107,7 +107,9 @@ class ProposedPlan(BaseModel):
     duration_weeks: int = Field(default=8, ge=1, le=52)
     objectives: list[str] = Field(description="3-6 measurable objectives")
     milestones: list[Milestone] = Field(description="3-6 milestones across the timeline")
-    tasks: list[ProposedTask] = Field(description="8-16 tasks covering the full lifecycle")
+    tasks: list[ProposedTask] = Field(
+        description="every task needed — roughly 1-2 per blueprint feature plus "
+                    "lifecycle work; never fewer than the feature count")
     risks: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
     out_of_scope: list[str] = Field(default_factory=list)
@@ -121,9 +123,17 @@ client approval. Produce a complete, realistic plan:
 - tasks: cover discovery, design, implementation, testing/QA, deployment and
   documentation. Each needs acceptance criteria, subtasks, honest complexity,
   realistic required skills, a phase, a start week, and dependencies (by ref).
-  When a BLUEPRINT is supplied, every task must carry the exact `module` and
-  `feature` name it implements, and between them the tasks must cover every
-  feature in that blueprint — no feature left without a task.
+  COVERAGE IS NOT OPTIONAL. When a BLUEPRINT is supplied:
+    * `module` and `feature` must be copied EXACTLY from the blueprint — character
+      for character. Never attach a task to a feature it does not implement.
+    * EVERY feature listed in the blueprint needs at least one task.
+    * Produce as many tasks as that takes — roughly one to two per feature, plus
+      the lifecycle work. Do not stop at a round number.
+
+- required_skills: name the DISCIPLINE the work needs ("Backend Engineering",
+  "QA Engineering", "UI/UX Design"), because that is what decides who can do it.
+  A screen for sprint planning is frontend and backend work, not project
+  management — describe the work, not the subject matter.
 - risks / assumptions / out_of_scope: be specific and honest, no filler
 
 Never invent capacity or people — staffing is decided separately."""
@@ -150,6 +160,20 @@ def _enrich(plan: ProposedPlan, staff: bool = True, start_override: str | None =
     end = start + timedelta(weeks=plan.duration_weeks)
     tasks_out, total_days, grounded, staffed = [], 0.0, 0, 0
 
+    # Staffing is CONCENTRATED. Scoring each task independently against 200 people
+    # put a different person on every task — 26 people on work that needs 8. Work out
+    # the team the work actually needs, then prefer people already on the project.
+    est_days_total = sum(float(estimator.estimate_days(
+        t.task_name, t.description, t.complexity, t.priority)["estimated_days"])
+        for t in plan.tasks) if staff else 0.0
+    working_days = max(1, round(plan.duration_weeks * 5))
+    target_team = max(1, min(40, round(est_days_total / (working_days * 0.8) + 0.49))) \
+        if est_days_total else 0
+    on_team: set[int] = set()
+    if target_team:
+        log.info("staffing target: %.0f person-days over %d working days -> team of %d",
+                 est_days_total, working_days, target_team)
+
     for t in plan.tasks:
         est = estimator.estimate_days(t.task_name, t.description, t.complexity, t.priority)
         days = float(est["estimated_days"])
@@ -166,12 +190,29 @@ def _enrich(plan: ProposedPlan, staff: bool = True, start_override: str | None =
                 t.task_name, t.description, t.complexity, t.priority,
                 [s.model_dump() for s in t.required_skills], days, str(t_end), top_n=3)
             cands = r.get("recommendations", [])
+
+            # Keep the team small. Once it is at size, someone already on the project
+            # wins unless an outsider is clearly better (>0.12) — that gap is the bar
+            # for pulling another person off other work.
+            if cands and on_team:
+                insiders = [c for c in cands if c["employee_id"] in on_team]
+                if insiders:
+                    at_size = len(on_team) >= target_team
+                    if at_size or insiders[0]["score"] >= cands[0]["score"] - 0.12:
+                        insiders[0] = {**insiders[0], "on_team": True}
+                        cands = insiders + [c for c in cands
+                                            if c["employee_id"] != insiders[0]["employee_id"]]
+
             if cands:
                 top = cands[0]
                 staffed += 1
+                on_team.add(top["employee_id"])
                 rec = {"employee_id": top["employee_id"], "name": top["name"],
                        "designation": top["designation"], "score": top["score"],
                        "free_pct": top["free_pct"],
+                       "seniority": top.get("seniority"),
+                       "seniority_note": top.get("seniority_note"),
+                       "already_on_team": bool(top.get("on_team")),
                        "score_breakdown": top["score_breakdown"],
                        "evidence": top["evidence"],
                        "alternatives": [{"employee_id": c["employee_id"], "name": c["name"],
@@ -212,8 +253,108 @@ def _enrich(plan: ProposedPlan, staff: bool = True, start_override: str | None =
         "preferred_pm_id": preferred_pm_id,
         "totals": {"tasks": len(tasks_out), "person_days": round(total_days, 1),
                    "grounded_estimates": grounded, "staffed_tasks": staffed,
-                   "people_involved": len(people)},
+                   "people_involved": len(people),
+                   "team_size_needed": target_team,
+                   "utilisation_pct": (round(100 * total_days /
+                                             (max(1, len(people)) * working_days * 0.8), 1)
+                                       if people else None)},
     }
+
+
+def _snap_features(bp: dict, tasks: list[dict]) -> int:
+    """Pull near-miss feature names onto the real ones.
+
+    The model writes 'SSO login' when the blueprint says 'SSO Login and Session
+    Management'. Left alone that reads as an uncovered feature even though the work
+    exists."""
+    index: dict[str, tuple[str, str]] = {}
+    for m in bp.get("modules", []):
+        for f in m["features"]:
+            index[f["name"].strip().lower()] = (m["name"], f["name"])
+    fixed = 0
+    for t in tasks:
+        raw = (t.get("feature") or "").strip()
+        if not raw:
+            continue
+        if raw.lower() in index:
+            t["module"], t["feature"] = index[raw.lower()]
+            continue
+        low = raw.lower()
+        hit = next((v for k, v in index.items() if low in k or k in low), None)
+        if hit:
+            t["module"], t["feature"] = hit
+            fixed += 1
+    return fixed
+
+
+class FillTasks(BaseModel):
+    tasks: list[ProposedTask] = Field(description="one or two tasks per listed feature")
+
+
+def _fill_coverage(bp: dict, data: dict, username: str, meter=None) -> dict:
+    """Generate tasks for features nothing covers, so the user never sees the gap."""
+    cov = _coverage(bp, data["tasks"])
+    missing = cov.get("uncovered_features") or []
+    if not missing:
+        return cov
+
+    log.info("coverage repair: %d feature(s) have no task", len(missing))
+    used = {t["ref"] for t in data["tasks"]}
+    detail = []
+    for m in bp.get("modules", []):
+        for f in m["features"]:
+            if f"{m['name']} › {f['name']}" in missing:
+                detail.append(f"- MODULE '{m['name']}' › FEATURE '{f['name']}'"
+                              f" [{f.get('priority', 'Medium')}]"
+                              + (f" — needs {', '.join(f.get('required_roles') or [])}"
+                                 if f.get("required_roles") else ""))
+    cfg = {"run_name": "coverage-repair", "tags": ["proposal", "coverage"],
+           "metadata": {"langfuse_user_id": username}}
+    if meter is not None:
+        cfg["callbacks"] = [meter]
+    try:
+        extra = _llm(0.2).with_structured_output(FillTasks).invoke([
+            {"role": "system", "content":
+                "These blueprint features have no task. Write the tasks that build "
+                "them — one or two each. Copy `module` and `feature` EXACTLY as given. "
+                "Use refs that do not collide with the existing ones. Set "
+                "required_skills to the DISCIPLINE the work needs."},
+            {"role": "user", "content":
+                f"EXISTING REFS (do not reuse): {', '.join(sorted(used))}\n"
+                f"PROJECT: {data.get('project_name')} — {data.get('duration_weeks')} weeks\n\n"
+                "UNCOVERED FEATURES:\n" + "\n".join(detail)}],
+            config=cfg)
+    except Exception:
+        log.warning("coverage repair failed — leaving the gap visible", exc_info=True)
+        return cov
+
+    shell = ProposedPlan(project_name=data["project_name"], description="",
+                         duration_weeks=data.get("duration_weeks", 8),
+                         objectives=[], milestones=[], tasks=extra.tasks)
+    added = _enrich(shell, staff=True,
+                    start_override=(data.get("timeline") or {}).get("start_date"))["tasks"]
+
+    n = 0
+    for t in added:
+        if t["ref"] in used:
+            t["ref"] = f"T{len(data['tasks']) + n + 1}x"
+        used.add(t["ref"])
+        data["tasks"].append(t)
+        n += 1
+
+    _snap_features(bp, data["tasks"])
+    data["totals"]["tasks"] = len(data["tasks"])
+    data["totals"]["person_days"] = round(
+        sum(float(t.get("estimated_days") or 0) for t in data["tasks"]), 1)
+    data["totals"]["staffed_tasks"] = sum(
+        1 for t in data["tasks"] if (t.get("recommended_assignee") or {}).get("employee_id"))
+    data["totals"]["people_involved"] = len({
+        (t.get("recommended_assignee") or {}).get("employee_id") for t in data["tasks"]} - {None})
+
+    cov = _coverage(bp, data["tasks"])
+    cov["repaired"] = n
+    log.info("coverage repair: added %d task(s), now %s%%", n, cov.get("coverage_pct"))
+    return cov
 
 
 def _coverage(bp: dict, tasks: list[dict]) -> dict:
@@ -229,11 +370,14 @@ def _coverage(bp: dict, tasks: list[dict]) -> dict:
             if not hits:
                 uncovered.append(f"{m['name']} › {f['name']}")
             feats.append({"name": f["name"], "priority": f.get("priority"),
+                          "description": f.get("description", ""),
+                          "complexity": f.get("complexity"),
                           "required_roles": f.get("required_roles", []),
                           "task_refs": hits, "covered": bool(hits)})
         module_tasks = [t["ref"] for t in tasks
                         if (t.get("module") or "").strip().lower() == m["name"].strip().lower()]
         modules_out.append({"name": m["name"], "purpose": m.get("purpose", ""),
+                            "components": m.get("components", []),
                             "features": feats, "task_refs": module_tasks,
                             "task_count": len(module_tasks)})
     total = sum(len(m["features"]) for m in bp.get("modules", []))
@@ -363,7 +507,8 @@ def create(prompt: str, client_name: str | None = None, username: str = "system"
         data["dependency_analysis"] = bp.get("dependency_analysis")
         data["modules"] = bp["modules"]
         data["required_roles"] = bp["required_roles"]
-        data["coverage"] = _coverage(bp, data["tasks"])
+        _snap_features(bp, data["tasks"])          # fix near-miss feature names first
+        data["coverage"] = _fill_coverage(bp, data, username, meter)
         if bp.get("designations_created"):
             data["designations_created"] = sorted(set(
                 data.get("designations_created", []) + bp["designations_created"]))

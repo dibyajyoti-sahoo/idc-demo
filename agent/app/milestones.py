@@ -62,25 +62,50 @@ def build(proposal: dict) -> dict:
         owners = sorted({(t.get("recommended_assignee") or {}).get("name")
                          for t in window} - {None})
 
-        # dependencies that sit outside this milestone's own task set
-        external = sorted({d for t in window for d in (t.get("depends_on") or [])
-                           if d not in refs and d in by_ref})
+        # Only dependencies on work scheduled LATER (or not at all) are a problem.
+        # Depending on an earlier milestone is how a plan is meant to work, and
+        # flagging it turned every milestone red for no reason.
+        done_by_now = set(refs)
+        for o in out:
+            done_by_now |= set(o["task_refs"])
+        blocking = sorted({d for t in window for d in (t.get("depends_on") or [])
+                           if d in by_ref and d not in done_by_now})
 
-        # can the team physically deliver that much by then?
-        working_days = max(1, round(max(1, (due - start).days) * 5 / 7))
+        # capacity IN THIS WINDOW against work due IN THIS WINDOW — comparing a
+        # single milestone's work to cumulative capacity produced numbers like
+        # "10.8d of 828d", which told nobody anything.
+        prev_due = _d(out[-1]["date"]) if out else start
+        span_days = max(1, (due - prev_due).days)
+        working_days = max(1, round(span_days * 5 / 7))
         capacity = round(team * working_days * UTILISATION, 1)
+        load = round(100 * person_days / capacity, 1) if capacity else None
         cumulative = round(sum(o["person_days"] for o in out) + person_days, 1)
 
+        # A RISK is something that could make this milestone miss its DATE.
         risks = []
         if unstaffed:
             risks.append(f"{len(unstaffed)} task(s) with no owner: {', '.join(unstaffed[:4])}")
-        if cumulative > capacity:
-            risks.append(f"{cumulative} person-days due by {due} but only ~{capacity} "
-                         f"available at {int(UTILISATION * 100)}% utilisation")
-        if external:
-            risks.append(f"depends on work outside this milestone: {', '.join(external[:4])}")
+        if load is not None and load > 100:
+            risks.append(f"{person_days} person-days due here but only ~{capacity} "
+                         f"available ({load}% of capacity)")
+        if blocking:
+            risks.append("waits on work not delivered by this point: " + ", ".join(blocking[:4]))
         if not window:
             risks.append("no tasks are scheduled to complete for this milestone")
+
+        # EFFICIENCY is a separate axis. Being under-used does not endanger the DATE
+        # — it wastes money, so it gets its own label, never red "at risk".
+        efficiency, eff_note, needed = "right-sized", None, None
+        if load is not None and window:
+            needed = max(1, round(person_days / max(1, working_days * UTILISATION) + 0.49))
+            if load < 40:
+                efficiency = "over-staffed"
+                eff_note = (f"needs about {needed} {'person' if needed == 1 else 'people'}, "
+                            f"{team} assigned — the other {max(0, team - needed)} could be "
+                            f"on another project")
+            elif load > 100:
+                efficiency = "under-staffed"
+                eff_note = f"needs about {needed} people, only {team} assigned"
 
         out.append({
             "name": m.get("name"),
@@ -92,23 +117,46 @@ def build(proposal: dict) -> dict:
             "task_count": len(window),
             "person_days": person_days,
             "cumulative_person_days": cumulative,
-            "capacity_by_then": capacity,
+            "capacity_in_window": capacity,
+            "capacity_by_then": capacity,      # kept for older proposals
+            "load_pct": load,
+            "window_days": span_days,
             "modules": modules,
             "owners": owners,
             "unstaffed": unstaffed,
-            "external_dependencies": external,
+            "external_dependencies": blocking,
             "status": "at risk" if risks else "on track",
             "risks": risks,
+            "efficiency": efficiency,
+            "efficiency_note": eff_note,
+            "people_needed": needed,
         })
         prev_week = week
 
     covered = {r for o in out for r in o["task_refs"]}
+
+    # one plan-level observation instead of the same line on every milestone
+    loads = [o["load_pct"] for o in out if o["load_pct"] is not None and o["task_count"]]
+    avg_load = round(sum(loads) / len(loads), 1) if loads else None
+    notes = []
+    if avg_load is not None and avg_load < 40:
+        notes.append(f"The plan uses about {avg_load}% of the team across the timeline. "
+                     f"Either the scope is thinner than the dates allow, or the timeline "
+                     f"can be shortened.")
+    elif avg_load is not None and avg_load > 95:
+        notes.append(f"The plan runs at about {avg_load}% of capacity — there is no room "
+                     f"for anything going wrong.")
+
     return {
         "milestones": out,
         "unassigned_tasks": [t["ref"] for t in tasks
                              if t.get("ref") and t["ref"] not in covered],
+        "notes": notes,
         "totals": {"milestones": len(out),
                    "at_risk": sum(1 for o in out if o["status"] == "at risk"),
+                   "over_staffed": sum(1 for o in out if o["efficiency"] == "over-staffed"),
+                   "under_staffed": sum(1 for o in out if o["efficiency"] == "under-staffed"),
+                   "average_load_pct": avg_load,
                    "tasks_covered": len(covered),
                    "sprint_days": sprint_days},
     }
