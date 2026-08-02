@@ -949,9 +949,10 @@ function openDrawer(html){
 }
 function closeDrawer(){ $('#drawer').classList.remove('open'); $('#scrim').classList.remove('open'); }
 $('#scrim').onclick = closeDrawer;
-function openModal(html){ const m = $('#modal');
-  m.style.maxWidth = '';                    // callers widen it; reset so it does not stick
-  m.innerHTML = html; $('#modal-scrim').classList.add('open'); }
+// Callers set their own maxWidth around this call; closeModal() clears it, so
+// resetting here too would silently undo every width set BEFORE openModal — which
+// is how nine forms quietly reverted to the 560px default.
+function openModal(html){ $('#modal').innerHTML = html; $('#modal-scrim').classList.add('open'); }
 function closeModal(){ if(typeof AUTO_T!=='undefined'&&AUTO_T){clearInterval(AUTO_T);AUTO_T=null;} $('#modal-scrim').classList.remove('open'); $('#modal').style.maxWidth = ''; }
 $('#modal-scrim').onclick = e => { if(e.target.id==='modal-scrim') closeModal(); };
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){
@@ -2154,7 +2155,6 @@ async function aiPlanner(pre){
   try{ clients = await (await fetch(`${AGENT}/clients`)).json(); }catch(e){}
   if(!Array.isArray(clients)) clients = [];
 
-  $('#modal').style.maxWidth = '900px';   // the 4-column grid needs the room
   openModal(`
     <h2 style="margin-bottom:2px">✨ AI Delivery Plan</h2>
     <div class="dim" style="font-size:12px;margin:0 0 12px">
@@ -2208,6 +2208,10 @@ async function aiPlanner(pre){
         <button class="btn">Check requirements →</button>
       </div>
     </form>`);
+
+  // AFTER openModal — it resets maxWidth so a widened modal does not stick around
+  // for the next caller. Four columns of fields need considerably more than 560px.
+  $('#modal').style.maxWidth = 'min(1120px, 95vw)';
 
   // ---- came from the chat wizard: everything is already answered, so count down ----
   if(pre._countdown) startAutoSubmit(pre._countdown);
