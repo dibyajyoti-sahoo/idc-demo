@@ -107,12 +107,14 @@ def persist_plan(plan: GeneratedProject, client_name: str | None = None) -> dict
                                         f"priority: {t.priority}", f"complexity: {t.complexity}"]))
         vec = to_pgvector(embed(text))
 
+        from . import proposal
         task_id = q("""INSERT INTO task (project_id, task_name, description, priority, status,
                                           planned_start, planned_end, estimated_days, complexity,
                                           embedding, created_by)
                        VALUES (%s,%s,%s,%s,'Todo',%s,%s,%s,%s,%s::vector,%s) RETURNING task_id""",
-                    (project_id, t.task_name, desc, t.priority, planned_start, planned_end,
-                     est_days, t.complexity, vec, creator))[0]["task_id"]
+                    (project_id, t.task_name, desc, proposal.db_priority(t.priority),
+                     planned_start, planned_end, est_days,
+                     proposal.db_complexity(t.complexity), vec, creator))[0]["task_id"]
 
         for s in t.required_skills:
             q("""INSERT INTO task_skill_requirement (task_id, skill_id, min_proficiency)

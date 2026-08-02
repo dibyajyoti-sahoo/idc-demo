@@ -174,8 +174,10 @@ tbody tr:last-child td{border-bottom:none}
 .drawer.open{transform:none}
 .drawer-head{padding:var(--s5);border-bottom:1px solid var(--border);flex:none}
 .drawer-body{flex:1;overflow-y:auto;padding:var(--s5)}
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);padding:0 var(--s5);overflow-x:auto;flex:none}
-.tabs button{padding:10px 12px;font-size:12.5px;font-weight:550;color:var(--text-2);border-bottom:2px solid transparent;white-space:nowrap}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);padding:0 var(--s5);overflow-x:auto;flex:none;
+  scrollbar-width:none;-ms-overflow-style:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{padding:10px 10px;font-size:12px;font-weight:550;color:var(--text-2);border-bottom:2px solid transparent;white-space:nowrap}
 .tabs button.on{color:var(--primary);border-bottom-color:var(--primary)}
 .tabs button:hover{color:var(--text)}
 .modal-scrim{position:fixed;inset:0;background:rgba(15,23,42,.5);backdrop-filter:blur(4px);z-index:70;
@@ -316,6 +318,65 @@ tbody tr:last-child td{border-bottom:none}
 .help-pop td{padding:3px 6px;vertical-align:top;border:0}
 .help-pop .sec-t{margin:11px 0 4px}
 .ms-sub{font-size:9.5px;color:var(--text-3);margin-top:1px}
+/* subtask checklist */
+.sub-row{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12.5px;
+  border-bottom:1px solid var(--border);cursor:pointer}
+.sub-row:last-of-type{border-bottom:0}
+.sub-row>span:first-of-type{flex:1;min-width:0;line-height:1.5}
+.sub-row .is-done{text-decoration:line-through;color:var(--text-3)}
+.sub-row input[type=checkbox]{width:15px;height:15px;flex:none;accent-color:var(--primary);cursor:pointer}
+.sub-row .lnk{opacity:0;transition:opacity 120ms}
+.sub-row:hover .lnk{opacity:1}
+
+/* Backlog — sprint groups with draggable tasks */
+.bl-grp{border:1px solid var(--border);border-radius:11px;background:var(--surface);
+  margin-bottom:8px;overflow:hidden;transition:border-color 120ms}
+.bl-grp.on{border-color:var(--primary)}
+.bl-grp.over{border-color:var(--primary);background:var(--primary-soft)}
+.bl-head{display:flex;align-items:center;gap:9px;padding:9px 12px;cursor:pointer;
+  background:var(--surface-2);border-bottom:1px solid transparent}
+.bl-head:hover{background:var(--border)}
+.bl-caret{color:var(--text-3);font-size:11px;flex:none;width:10px}
+.bl-body{border-top:1px solid var(--border)}
+.bl-row{display:flex;align-items:center;gap:9px;padding:8px 12px;cursor:pointer;
+  border-bottom:1px solid var(--border)}
+.bl-row:last-child{border-bottom:0}
+.bl-row:hover{background:var(--surface-2)}
+.bl-row.dragging{opacity:.4}
+.bl-grip{color:var(--text-3);font-size:12px;cursor:grab;flex:none}
+.bl-grip:active{cursor:grabbing}
+.bl-drop-hint{padding:14px 12px;font-size:11.5px;color:var(--text-3);text-align:center}
+.sprint-board{grid-template-columns:repeat(4,1fr);gap:9px}
+.sprint-board .col{max-height:320px;overflow-y:auto}
+
+/* plan forms and the AI-vs-you note */
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-bottom:4px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;color:var(--text-2);min-width:0}
+.f input,.f select,.f textarea{width:100%;padding:7px 9px;border:1px solid var(--border);
+  border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;
+  font-weight:400;resize:vertical}
+.f input:focus,.f select:focus,.f textarea:focus{outline:none;border-color:var(--primary)}
+.mini-sel{padding:3px 6px;border:1px solid var(--border);border-radius:7px;background:var(--surface);
+  color:var(--text-2);font:inherit;font-size:10.5px;cursor:pointer}
+.mini-sel:hover{border-color:var(--primary)}
+.cflt{border-left:2px solid var(--warning);background:var(--warning-soft);border-radius:0 8px 8px 0;
+  padding:6px 9px;margin-top:7px;font-size:11px;line-height:1.5}
+@media(max-width:640px){.fgrid{grid-template-columns:1fr}}
+
+/* Sign-off progress — how much of the review is actually done */
+.so{border:1px solid var(--border);border-radius:10px;padding:9px 11px;background:var(--surface-2)}
+.so.ok{border-color:var(--success);background:var(--success-soft)}
+.so-bar{height:5px;border-radius:3px;background:var(--border);overflow:hidden;margin-bottom:7px}
+.so-bar>i{display:block;height:100%;background:var(--primary);border-radius:3px;transition:width 220ms}
+.so.ok .so-bar>i{background:var(--success)}
+.so-txt{font-size:11.5px;line-height:1.5}
+.so-left{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.so-chip{border:1px solid var(--border);background:var(--surface);border-radius:7px;padding:2px 8px;
+  font:inherit;font-size:10.5px;cursor:pointer;color:var(--text-2)}
+.so-chip:hover{border-color:var(--primary);color:var(--primary)}
+.so-chip.warn{border-color:var(--warning);color:#B45309}
+.tab-ok{color:var(--success);font-style:normal;font-weight:700;font-size:10.5px}
+
 /* Two-line list with a per-item more/less */
 .sec-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .clamp-list{list-style:none;margin:0 0 12px;padding:0}
@@ -888,10 +949,16 @@ function openDrawer(html){
 }
 function closeDrawer(){ $('#drawer').classList.remove('open'); $('#scrim').classList.remove('open'); }
 $('#scrim').onclick = closeDrawer;
-function openModal(html){ $('#modal').innerHTML = html; $('#modal-scrim').classList.add('open'); }
+function openModal(html){ const m = $('#modal');
+  m.style.maxWidth = '';                    // callers widen it; reset so it does not stick
+  m.innerHTML = html; $('#modal-scrim').classList.add('open'); }
 function closeModal(){ if(typeof AUTO_T!=='undefined'&&AUTO_T){clearInterval(AUTO_T);AUTO_T=null;} $('#modal-scrim').classList.remove('open'); $('#modal').style.maxWidth = ''; }
 $('#modal-scrim').onclick = e => { if(e.target.id==='modal-scrim') closeModal(); };
-document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ if($('#td').classList.contains('open')) return closeTeam(); closeDrawer(); closeModal(); $('#cmdk').classList.remove('open'); }});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){
+  const pop = document.querySelector('.help-pop');
+  if(pop) return pop.remove();                       // help is on top of everything
+  if($('#td').classList.contains('open')) return closeTeam();
+  closeDrawer(); closeModal(); $('#cmdk').classList.remove('open'); }});
 const fdata = f => { const o={}; new FormData(f).forEach((v,k)=> o[k] = v===''?null:v); return o; };
 
 /* pills */
@@ -1397,8 +1464,17 @@ async function projectDrawer(p){
         <div class="bar" style="height:8px"><i style="width:${pct}%"></i></div></div>
     </div>
     <div class="tabs" id="p-tabs">
-      <button class="on" data-t="overview">Overview</button><button data-t="tasks">Tasks</button>
-      <button data-t="members">Members</button><button data-t="risks">Risks</button><button data-t="ai">AI summary</button>
+      <button class="on" data-t="overview">Overview</button>
+      <button data-t="blueprint">Blueprint</button>
+      <button data-t="architecture">Architecture</button>
+      <button data-t="modules">Modules</button>
+      <button data-t="milestones">Milestones</button>
+      <button data-t="sprints">Sprints</button>
+      <button data-t="tasks">Tasks</button>
+      <button data-t="deps">Dependencies</button>
+      <button data-t="members">Team</button>
+      <button data-t="risks">Risks</button>
+      <button data-t="ai">AI summary</button>
     </div>
     <div class="drawer-body" id="p-body"></div>`);
 
@@ -1417,21 +1493,555 @@ async function projectDrawer(p){
         <td class="muted">${empName(t.assigned_employee_id)}</td><td>${pill(t.status)}</td>
         <td class="dim">${t.estimated_days??'—'}/${t.actual_days??'—'}</td></tr>`).join('')}</tbody></table>`
       : '<div class="empty">No tasks</div>',
-    members:()=> members.length ? `<div class="cards" style="grid-template-columns:1fr 1fr">${members.map(m=>`
+    members:()=> `<div id="plan-team"></div>` + (setTimeout(()=>planPaneInto(id,'team','plan-team'),0), '') +
+      (members.length ? `<div class="sec-t">Working on it now</div><div class="cards" style="grid-template-columns:1fr 1fr">${members.map(m=>`
         <div class="ecard" onclick="employeeDrawer(S.employees.find(e=>e.employee_id===${m}))">
           <div class="row"><div class="avatar">${initials(empName(m))}</div>
           <div><div class="nm" style="font-size:13px">${empName(m)}</div>
             <div class="dg">${tasks.filter(t=>t.assigned_employee_id===m).length} tasks</div></div></div></div>`).join('')}</div>`
-      : '<div class="empty">No members yet</div>',
+      : '<div class="dim" style="font-size:12px;padding:8px 0">Nobody assigned yet.</div>'),
     risks:()=>`${overdue.length ? `<div class="card card-pad" style="border-color:var(--danger)">
         <b style="font-size:13px;color:var(--danger)">⚠️ ${overdue.length} overdue task(s)</b>
         ${overdue.slice(0,6).map(t=>`<div style="font-size:12.5px;margin-top:7px">${t.task_name} <span class="dim">— ${empName(t.assigned_employee_id)}</span></div>`).join('')}
-      </div>` : '<div class="empty"><span class="ic">✅</span>No overdue tasks</div>'}`,
+      </div>` : '<div class="dim" style="font-size:12px;padding:4px 0 10px">No overdue tasks.</div>'}
+      <div id="plan-risks"></div>${(setTimeout(()=>planPaneInto(id,'risks','plan-risks'),0), '')}`,
     ai:()=>{ setTimeout(()=>loadProjectSummary(id), 0); return `<div id="psum"><div class="sk" style="height:160px"></div></div>`; },
+    // the plan sections, loaded on demand and rendered by the same cards the
+    // review modal uses — one set of components, not two
+    blueprint:   ()=> planPane(id, 'blueprint'),
+    architecture:()=> planPane(id, 'architecture'),
+    deps:        ()=> planPane(id, 'dependencies'),
+    modules:     ()=> planPane(id, 'modules'),
+    milestones:  ()=> planPane(id, 'milestones'),
+    sprints:     ()=> planPane(id, 'sprints'),
   };
   const show = t => $('#p-body').innerHTML = tabs[t]();
   show('overview');
   $$('#p-tabs button').forEach(b=> b.onclick = ()=>{ $$('#p-tabs button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); show(b.dataset.t); });
+}
+
+
+/* =======================================================================
+   The delivery plan on a LIVE project.
+
+   Same cards as the approval review — architectureCard, milestoneCard and the
+   rest — because they render the same data. What changes after approval is that
+   the plan is editable and Phases splits back into Sprints and Tasks: a sprint
+   is something you open, track and close; a task has a status, comments and
+   time entries. One screen was right for judging a plan, two are right for
+   running it.
+   ======================================================================= */
+/* The plan lives on the agent, not the CRUD API — one small helper so every
+   call below reads the same way. */
+async function ag(path, method, body){
+  const opt = {method: method || 'GET'};
+  if(body !== undefined){ opt.headers = {'Content-Type':'application/json'};
+                          opt.body = JSON.stringify(body); }
+  const r = await fetch(AGENT + path, opt);
+  const raw = await r.text();
+  let data; try{ data = raw ? JSON.parse(raw) : null; }catch(_){ data = null; }
+  if(!r.ok) throw new Error((data && (data.detail || data.error)) || `${r.status} ${r.statusText}`);
+  return data;
+}
+
+let PLAN = null, PLAN_PID = null;
+
+async function loadPlan(pid, force){
+  if(PLAN_PID === pid && PLAN && !force) return PLAN;
+  PLAN = await ag(`/projects/${pid}/plan`);
+  PLAN_PID = pid;
+  return PLAN;
+}
+
+function planPane(pid, section){
+  const host = 'plan-' + section;
+  setTimeout(()=>planPaneInto(pid, section, host), 0);
+  return `<div id="${host}"><div class="sk" style="height:150px"></div></div>`;
+}
+
+async function planPaneInto(pid, section, hostId){
+  const el = document.getElementById(hostId);
+  if(!el) return;
+  try{
+    const plan = await loadPlan(pid);
+    el.innerHTML = planSection(plan, section, pid);
+  }catch(err){
+    el.innerHTML = `<div class="empty"><span class="ic">⚠️</span>Could not load the plan
+      <div class="dim" style="font-size:11.5px;margin-top:4px">${txt(err.message||err)}</div></div>`;
+  }
+}
+
+/* AI wrote it, or a person did — say which, and never make one look official */
+function srcChip(row){
+  return row && row.source === 'human'
+    ? `<span class="chip">✎ edited by ${row.updated_by || row.created_by || 'someone'}</span>`
+    : '<span class="ai-badge">✦ AI generated</span>';
+}
+
+/* Where the AI wanted to change something you had already decided. Your value
+   stands; this just offers the alternative. */
+function conflictNote(plan, kind, rowName){
+  const hits = (plan.conflicts||[]).filter(c => c.kind === kind && c.row === String(rowName));
+  if(!hits.length) return '';
+  return `<div class="cflt">${hits.map(c=>`
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <span>The AI proposed <b>${txt(c.ai_proposed)}</b> for <b>${c.field}</b> — you set
+        <b>${txt(c.yours)}</b>.</span>
+      <button class="btn ghost mini" onclick="planConflict('${kind}',${c.id},'${c.field}',true)">Use theirs</button>
+      <button class="btn ghost mini" onclick="planConflict('${kind}',${c.id},'${c.field}',false)">Keep mine</button>
+    </div>`).join('')}</div>`;
+}
+
+async function planConflict(kind, id, field, accept){
+  try{
+    await ag(`/plan/conflicts/${kind}/${id}/${field}?accept=${accept}`, 'POST', {username: user()});
+    PLAN = null; PLAN_PID = null;
+    toast(accept ? 'Using the AI value' : 'Keeping yours', 'ok');
+    refreshPlanPanes();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function refreshPlanPanes(){
+  ['blueprint','architecture','dependencies','modules','milestones','sprints','team','risks']
+    .forEach(sec => { if(document.getElementById('plan-'+sec)) planPaneInto(PLAN_PID||0, sec, 'plan-'+sec); });
+}
+
+/* The delivery teams as recorded at approval — who was lined up per discipline
+   and where the plan was short. */
+function planTeams(dt){
+  const teams = (dt||{}).teams || [];
+  if(!teams.length) return '';
+  const short = ((dt.totals||{}).understaffed)||[];
+  return `
+    <div class="sec-t">Delivery teams ${info('The people lined up per discipline when this plan was approved. Assignments below are what is actually happening now.')}</div>
+    ${short.length?`<div class="dim" style="font-size:11.5px;margin-bottom:7px">
+      Short-staffed at approval: ${short.join(', ')}</div>`:''}
+    <div class="cards" style="grid-template-columns:1fr 1fr">
+      ${teams.map(t=>`
+        <div class="card card-pad">
+          <div class="spread"><b style="font-size:12.5px">${txt(t.title||t.discipline)}</b>
+            <span class="chip${(t.totals||{}).short_by?' amber':''}">${(t.members||[]).length}/${t.headcount||0}</span></div>
+          ${(t.members||[]).length?`<div class="wrap" style="margin-top:7px;gap:5px">${
+            t.members.map(m=>`<span class="chip"><span class="avatar sm">${initials(m.name)}</span> ${
+              m.name.split(' ')[0]}</span>`).join('')}</div>`
+            :'<div class="dim" style="font-size:11px;margin-top:6px">Nobody matched.</div>'}
+        </div>`).join('')}
+    </div>`;
+}
+
+
+
+/* ---- manual entry --------------------------------------------------------
+   These forms POST to exactly the endpoints the AI writes through at approval.
+   A milestone typed here and one generated by the planner are the same row, and
+   the only difference recorded is `source`. That is on purpose: no second write
+   path to keep in sync, and no way for the manual route to fall behind.
+   -------------------------------------------------------------------------- */
+/* two-column forms need more room than the 560px default */
+function planModal(html){
+  openModal(html);
+  const m = $('#modal'); if(m) m.style.maxWidth = 'min(680px, 94vw)';
+}
+
+const fld = (label, name, value, opts) => {
+  const o = opts || {};
+  const input = o.options
+    ? `<select name="${name}">${o.options.map(x=>
+        `<option ${String(x)===String(value??'')?'selected':''}>${x}</option>`).join('')}</select>`
+    : o.area
+    ? `<textarea name="${name}" rows="${o.rows||3}" placeholder="${o.hint||''}">${value??''}</textarea>`
+    : `<input name="${name}" type="${o.type||'text'}" value="${value??''}" placeholder="${o.hint||''}">`;
+  return `<label class="f">${label}${o.help?' '+info(o.help):''}${input}</label>`;
+};
+
+function formValues(sel){
+  const out = {};
+  document.querySelectorAll(`${sel} [name]`).forEach(el=>{
+    const v = el.value.trim();
+    out[el.name] = v === '' ? null : v;
+  });
+  return out;
+}
+
+function milestoneForm(pid, id){
+  const m = id ? (PLAN.milestones||[]).find(x=>x.milestone_id===id) || {} : {};
+  planModal(`
+    <h2>${id?'Edit milestone':'Add milestone'}</h2>
+    <div class="dim" style="font-size:12px;margin:-8px 0 14px">
+      A checkpoint with a date and something to show for it.</div>
+    <form id="ms-form" class="fgrid" onsubmit="return false">
+      ${fld('Name','name', m.name, {hint:'e.g. Beta release'})}
+      ${fld('Due date','due_date', m.due_date, {type:'date'})}
+      ${fld('Week','week', m.week, {type:'number', help:'Which week of the project this lands in.'})}
+      ${fld('Sprint','sprint_no', m.sprint_no, {type:'number'})}
+      ${fld('Status','status', m.status||'Planned', {options:['Planned','On Track','At Risk','Hit','Missed']})}
+      ${fld('Effort','person_days', m.person_days, {type:'number', help:'Person-days of work due by this point.'})}
+      <div style="grid-column:1/-1">${fld('Deliverables','deliverables',
+        (m.deliverables||[]).join('\n'), {area:true, hint:'One per line'})}</div>
+      <div style="grid-column:1/-1">${fld('Notes','notes', m.notes, {area:true, rows:2})}</div>
+    </form>
+    <div class="modal-foot">
+      ${id?`<button class="btn ghost" style="color:var(--danger)"
+        onclick="closeModal();planDelete('milestones',${id},'${(m.name||'').replace(/'/g,'')}')">Delete</button>`:''}
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="saveMilestone(${pid})">${id?'Save':'Add milestone'}</button>
+    </div>`);
+}
+
+async function saveMilestone(pid){
+  const f = formValues('#ms-form');
+  if(!f.name) return toast('Give the milestone a name','err');
+  f.deliverables = (f.deliverables||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  ['week','sprint_no','person_days'].forEach(k=>{ if(f[k]!=null) f[k] = Number(f[k]); });
+  try{
+    await ag(`/projects/${pid}/milestones`, 'POST', {username:user(), fields:f});
+    closeModal(); toast('Milestone saved','ok');
+    PLAN = null; PLAN_PID = null; planPaneInto(pid,'milestones','plan-milestones');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function sprintForm(pid, no){
+  const x = no ? (PLAN.sprints||[]).find(v=>v.sprint_no===no) || {} : {};
+  planModal(`
+    <h2>${no?'Edit sprint '+no:'Add sprint'}</h2>
+    <div class="dim" style="font-size:12px;margin:-8px 0 14px">
+      One delivery cycle — what it is for, when it runs, how much it can hold.</div>
+    <form id="sp-form" class="fgrid" onsubmit="return false">
+      ${fld('Number','sprint_no', x.sprint_no, {type:'number', help:'Leave blank to add it at the end.'})}
+      ${fld('Status','status', x.status||'Planned', {options:['Planned','Active','Closed']})}
+      ${fld('Starts','start_date', x.start_date, {type:'date'})}
+      ${fld('Ends','end_date', x.end_date, {type:'date'})}
+      ${fld('Capacity','capacity_person_days', x.capacity_person_days,
+            {type:'number', help:'Person-days the team can actually deliver in this window.'})}
+      ${fld('Planned work','planned_person_days', x.planned_person_days, {type:'number'})}
+      <div style="grid-column:1/-1">${fld('Goal','goal', x.goal, {area:true, rows:2,
+        hint:'What this sprint is meant to achieve'})}</div>
+    </form>
+    <div class="modal-foot">
+      ${no && x.sprint_id?`<button class="btn ghost" style="color:var(--danger)"
+        onclick="closeModal();planDelete('sprints',${x.sprint_id},'Sprint ${no}')">Delete</button>`:''}
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="saveSprint(${pid})">${no?'Save':'Add sprint'}</button>
+    </div>`);
+}
+
+async function saveSprint(pid){
+  const f = formValues('#sp-form');
+  ['sprint_no','capacity_person_days','planned_person_days'].forEach(k=>{
+    if(f[k]!=null) f[k] = Number(f[k]); });
+  try{
+    await ag(`/projects/${pid}/sprints`, 'POST', {username:user(), fields:f});
+    closeModal(); toast('Sprint saved','ok');
+    PLAN = null; PLAN_PID = null; planPaneInto(pid,'sprints','plan-sprints');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function moduleForm(pid, id){
+  const m = id ? (PLAN.modules||[]).find(x=>x.module_id===id) || {} : {};
+  planModal(`
+    <h2>${id?'Edit module':'Add module'}</h2>
+    <div class="dim" style="font-size:12px;margin:-8px 0 14px">
+      A slice of the product that can be built and shipped as a unit.</div>
+    <form id="md-form" class="fgrid" onsubmit="return false">
+      <div style="grid-column:1/-1">${fld('Name','name', m.name, {hint:'e.g. Authentication & Access Control'})}</div>
+      ${fld('Status','status', m.status||'Planned', {options:['Planned','In Progress','Done','Dropped']})}
+      ${fld('Order','sort_order', m.sort_order ?? 0, {type:'number'})}
+      <div style="grid-column:1/-1">${fld('Purpose','purpose', m.purpose, {area:true, rows:2,
+        hint:'One line on what this module is for'})}</div>
+    </form>
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="saveModule(${pid})">${id?'Save':'Add module'}</button>
+    </div>`);
+}
+
+async function saveModule(pid){
+  const f = formValues('#md-form');
+  if(!f.name) return toast('Give the module a name','err');
+  if(f.sort_order!=null) f.sort_order = Number(f.sort_order);
+  try{
+    await ag(`/projects/${pid}/modules`, 'POST', {username:user(), fields:f});
+    closeModal(); toast('Module saved','ok');
+    PLAN = null; PLAN_PID = null; planPaneInto(pid,'modules','plan-modules');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function featureForm(pid, moduleId, featureId){
+  const m = (PLAN.modules||[]).find(x=>x.module_id===moduleId) || {};
+  const f = featureId ? (m.features||[]).find(x=>x.feature_id===featureId) || {} : {};
+  planModal(`
+    <h2>${featureId?'Edit feature':'Add feature'}</h2>
+    <div class="dim" style="font-size:12px;margin:-8px 0 14px">In ${txt(m.name||'this module')}</div>
+    <form id="ft-form" class="fgrid" onsubmit="return false">
+      <div style="grid-column:1/-1">${fld('Name','name', f.name)}</div>
+      ${fld('Priority','priority', f.priority||'Medium', {options:['High','Medium','Low']})}
+      ${fld('Difficulty','complexity', f.complexity||'Medium', {options:['Easy','Medium','Hard']})}
+      ${fld('Status','status', f.status||'Planned', {options:['Planned','In Progress','Done','Dropped']})}
+      ${fld('Order','sort_order', f.sort_order ?? 0, {type:'number'})}
+      <div style="grid-column:1/-1">${fld('Description','description', f.description, {area:true, rows:2})}</div>
+    </form>
+    <div class="modal-foot">
+      ${featureId?`<button class="btn ghost" style="color:var(--danger)"
+        onclick="closeModal();planDelete('features',${featureId},'${(f.name||'').replace(/'/g,'')}')">Delete</button>`:''}
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="saveFeature(${pid},${moduleId})">${featureId?'Save':'Add feature'}</button>
+    </div>`);
+}
+
+async function saveFeature(pid, moduleId){
+  const f = formValues('#ft-form');
+  if(!f.name) return toast('Give the feature a name','err');
+  if(f.sort_order!=null) f.sort_order = Number(f.sort_order);
+  try{
+    await ag(`/projects/${pid}/modules/${moduleId}/features`, 'POST', {username:user(), fields:f});
+    closeModal(); toast('Feature saved','ok');
+    PLAN = null; PLAN_PID = null; planPaneInto(pid,'modules','plan-modules');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+/* Document sections are JSON — edit them as JSON rather than pretending a form
+   can capture an arbitrary architecture. Validated before it is sent. */
+function editPlanSection(pid, section){
+  const doc = ((PLAN||{}).sections||{})[section];
+  planModal(`
+    <h2>Edit ${section}</h2>
+    <div class="dim" style="font-size:12px;margin:-8px 0 12px">
+      Saved as a new version — the current one is kept and can be restored.</div>
+    <textarea id="sec-json" rows="18" style="width:100%;font-family:ui-monospace,monospace;
+      font-size:11.5px;line-height:1.5">${JSON.stringify(doc?doc.content:{}, null, 2)}</textarea>
+    <div id="sec-err" class="dim" style="font-size:11px;color:var(--danger);margin-top:6px"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="savePlanSection(${pid},'${section}')">Save as new version</button>
+    </div>`);
+}
+
+async function savePlanSection(pid, section){
+  let content;
+  try{ content = JSON.parse($('#sec-json').value); }
+  catch(e){ $('#sec-err').textContent = 'That is not valid JSON — ' + e.message; return; }
+  try{
+    await ag(`/projects/${pid}/plan/${section}`, 'PUT',
+             {username:user(), content, note:'edited by hand'});
+    closeModal(); toast(`${section} saved`,'ok');
+    PLAN = null; PLAN_PID = null; planPaneInto(pid, section, 'plan-'+section);
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function planHistory(pid, section){
+  try{
+    const h = await ag(`/projects/${pid}/plan/${section}/history`);
+    openModal(`
+      <h2>${section} — version history</h2>
+      <table style="margin-top:10px"><thead><tr><th style="width:44px">Version</th>
+        <th>Who</th><th>When</th><th>Note</th><th style="width:70px"></th></tr></thead>
+        <tbody>${(h.history||[]).map((v,i)=>`<tr>
+          <td><b>v${v.version}</b>${i===0?' <span class="chip green">current</span>':''}</td>
+          <td>${v.source==='human'?(v.created_by||'someone'):'✦ AI'}</td>
+          <td class="dim" style="font-size:11px">${fmtDate(v.created_at)}</td>
+          <td class="dim" style="font-size:11px">${txt(v.note||'')}</td>
+          <td>${i===0?'':`<button class="btn ghost mini"
+            onclick="restorePlanSection(${pid},'${section}',${v.version})">Restore</button>`}</td>
+          </tr>`).join('')}</tbody></table>
+      <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Close</button></div>`);
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function restorePlanSection(pid, section, version){
+  try{
+    await ag(`/projects/${pid}/plan/${section}/restore/${version}`, 'POST', {username:user()});
+    closeModal(); toast(`Restored v${version}`,'ok');
+    PLAN = null; PLAN_PID = null; planPaneInto(pid, section, 'plan-'+section);
+  }catch(e){ toast(e.message,'err'); }
+}
+
+/* ---- modules and features: real rows now, so they can be renamed and tracked ---- */
+function modulesPane(plan, pid){
+  const mods = plan.modules || [];
+  const add = `<button class="btn ghost sm" onclick="moduleForm(${pid})">+ Add module</button>`;
+  if(!mods.length) return `<div class="empty"><span class="ic">🧩</span>No modules yet
+    <div class="dim" style="font-size:11.5px;margin:4px 0 10px">Approve an AI plan, or add them yourself.</div>${add}</div>`;
+  return `
+    <div class="spread" style="margin-bottom:10px">
+      <span class="dim" style="font-size:11.5px">${mods.length} modules ·
+        ${mods.reduce((n,m)=>n+(m.features||[]).length,0)} features</span>${add}</div>
+    ${mods.map(m=>`
+      <details class="fold" style="margin-bottom:6px">
+        <summary>
+          <span class="row" style="gap:8px;min-width:0">
+            <b style="font-size:12.5px">${txt(m.name)}</b>
+            ${pill(m.status)}<span class="dl-n">${(m.features||[]).length}</span>
+            ${m.source==='human'?'<span class="chip">✎ yours</span>':''}
+          </span>
+        </summary>
+        <div class="fold-in">
+          ${conflictNote(plan,'module',m.name)}
+          ${m.purpose?`<div class="dim" style="font-size:11.5px;margin-bottom:8px">${txt(m.purpose)}</div>`:''}
+          ${(m.features||[]).length?`<table><thead><tr><th>Feature</th>
+            <th style="width:66px">Priority</th><th style="width:66px">Difficulty</th>
+            <th style="width:78px">Status</th><th style="width:30px"></th></tr></thead>
+            <tbody>${m.features.map(f=>`<tr>
+              <td><b>${txt(f.name)}</b>${f.description?`<div class="ms-sub">${txt(f.description)}</div>`:''}</td>
+              <td>${pill(f.priority)}</td><td>${pill(f.complexity)}</td><td>${pill(f.status)}</td>
+              <td><span class="lnk" onclick="featureForm(${pid},${m.module_id},${f.feature_id})">✎</span></td>
+              </tr>`).join('')}</tbody></table>`
+            :'<div class="dim" style="font-size:11.5px">No features listed.</div>'}
+          <div class="row" style="gap:6px;margin-top:9px">
+            <button class="btn ghost mini" onclick="featureForm(${pid},${m.module_id})">+ Feature</button>
+            <button class="btn ghost mini" onclick="moduleForm(${pid},${m.module_id})">Edit module</button>
+            ${m.module_id?`<button class="btn ghost mini" style="color:var(--danger)"
+              onclick="planDelete('modules',${m.module_id},'${txt(m.name).replace(/'/g,'')}')">Delete</button>`:''}
+          </div>
+        </div>
+      </details>`).join('')}`;
+}
+
+/* ---- milestones: status lives here now, it is not frozen at approval ---- */
+function milestonesPane(plan, pid){
+  const ms = plan.milestones || [];
+  const add = `<button class="btn ghost sm" onclick="milestoneForm(${pid})">+ Add milestone</button>`;
+  if(!ms.length) return `<div class="empty"><span class="ic">🎯</span>No milestones yet
+    <div class="dim" style="font-size:11.5px;margin:4px 0 10px">Approve an AI plan, or add them yourself.</div>${add}</div>`;
+  const late = ms.filter(m=>m.status==='At Risk'||m.status==='Missed').length;
+  return `
+    <div class="spread" style="margin-bottom:10px">
+      <span class="dim" style="font-size:11.5px">${ms.length} milestones${
+        late?` · <b style="color:#B45309">${late} need attention</b>`:''}</span>${add}</div>
+    ${ms.map(m=>`
+      <div class="card card-pad" style="margin-bottom:7px">
+        <div class="spread" style="gap:10px;align-items:flex-start">
+          <div style="min-width:0">
+            <b style="font-size:12.5px">${txt(m.name)}</b>
+            <div class="ms-sub">${m.due_date?fmtDate(m.due_date):'no date'}${
+              m.week?` · week ${m.week}`:''}${m.sprint_no?` · sprint ${m.sprint_no}`:''}${
+              m.person_days?` · ${m.person_days}d of work`:''}</div>
+          </div>
+          <div class="row" style="gap:6px;flex:none">
+            <select class="mini-sel" onchange="setMilestone(${pid},${m.milestone_id},this.value)">
+              ${['Planned','On Track','At Risk','Hit','Missed'].map(o=>
+                `<option ${o===m.status?'selected':''}>${o}</option>`).join('')}
+            </select>
+            <span class="lnk" onclick="milestoneForm(${pid},${m.milestone_id})">✎</span>
+          </div>
+        </div>
+        ${conflictNote(plan,'milestone',m.name)}
+        ${(m.deliverables||[]).length?`<div class="wrap" style="margin-top:7px;gap:5px">${
+          m.deliverables.map(d=>`<span class="chip">${txt(d)}</span>`).join('')}</div>`:''}
+        ${m.notes?`<div class="dim" style="font-size:11px;margin-top:6px">${txt(m.notes)}</div>`:''}
+      </div>`).join('')}`;
+}
+
+/* ---- sprints: a phase you can now open, track and close ---- */
+function sprintsPane(plan, pid){
+  const sp = plan.sprints || [];
+  const add = `<button class="btn ghost sm" onclick="sprintForm(${pid})">+ Add sprint</button>`;
+  if(!sp.length) return `<div class="empty"><span class="ic">🏃</span>No sprints yet
+    <div class="dim" style="font-size:11.5px;margin:4px 0 10px">Approve an AI plan, or add them yourself.</div>${add}</div>`;
+  return `
+    <div class="spread" style="margin-bottom:10px">
+      <span class="dim" style="font-size:11.5px">${sp.length} sprints · ${
+        sp.filter(x=>x.status==='Closed').length} closed</span>${add}</div>
+    <table><thead><tr>
+      <th style="width:34px">#</th><th>Goal</th><th style="width:120px">Dates</th>
+      <th style="width:84px">Load ${info('Planned work against the team capacity for that sprint.')}</th>
+      <th style="width:150px">Status</th><th style="width:30px"></th></tr></thead>
+      <tbody>${sp.map(x=>{
+        const cap = Number(x.capacity_person_days||0), pl = Number(x.planned_person_days||0);
+        const pct = cap ? Math.round(100*pl/cap) : null;
+        return `<tr>
+          <td><b>${x.sprint_no}</b></td>
+          <td>${txt(x.goal||x.name||'—')}${conflictNote(plan,'sprint',x.sprint_no)}</td>
+          <td class="dim" style="font-size:11px">${x.start_date?fmtDate(x.start_date):'—'} → ${
+            x.end_date?fmtDate(x.end_date):'—'}</td>
+          <td>${pct===null?'—':`<b>${pct}%</b><div class="ms-sub">${pl}d of ${cap}d</div>`}</td>
+          <td><select class="mini-sel" onchange="setSprint(${pid},${x.sprint_no},this.value)">
+            ${['Planned','Active','Closed'].map(o=>`<option ${o===x.status?'selected':''}>${o}</option>`).join('')}
+          </select></td>
+          <td><span class="lnk" onclick="sprintForm(${pid},${x.sprint_no})">✎</span></td></tr>`;}).join('')}
+      </tbody></table>`;
+}
+
+async function setMilestone(pid, id, status){
+  const m = (PLAN.milestones||[]).find(x=>x.milestone_id===id) || {};
+  try{
+    await ag(`/projects/${pid}/milestones`, 'POST',
+      {username: user(), fields: {name: m.name, status,
+        actual_date: (status==='Hit' ? new Date().toISOString().slice(0,10) : null)}});
+    toast(`${m.name} → ${status}`, 'ok');
+    PLAN = null; PLAN_PID = null; planPaneInto(pid,'milestones','plan-milestones');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function setSprint(pid, no, status){
+  try{
+    await ag(`/projects/${pid}/sprints/${no}/status?status=${encodeURIComponent(status)}`,
+             'POST', {username: user()});
+    toast(`Sprint ${no} → ${status}`, 'ok');
+    PLAN = null; PLAN_PID = null; planPaneInto(pid,'sprints','plan-sprints');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function planDelete(kind, id, name){
+  if(!confirm(`Delete ${name}? This cannot be undone.`)) return;
+  try{
+    await ag(`/${kind}/${id}`, 'DELETE');
+    toast(`${name} deleted`, 'ok');
+    PLAN = null; PLAN_PID = null; refreshPlanPanes();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+const MS_STATUS = {'Planned':'', 'On Track':'green', 'At Risk':'amber', 'Hit':'green', 'Missed':'red'};
+const SP_STATUS = {'Planned':'', 'Active':'blue', 'Closed':'green'};
+
+function planSection(plan, section, pid){
+  const doc = (plan.sections||{})[section];
+  const empty = (what, add) => `
+    <div class="empty"><span class="ic">📄</span>Nothing here yet
+      <div class="dim" style="font-size:11.5px;margin:4px 0 10px">${what}</div>
+      ${add||''}</div>`;
+
+  if(section === 'blueprint' || section === 'architecture' || section === 'dependencies'){
+    if(!doc) return empty('Approve an AI delivery plan, or write this section yourself.',
+      `<button class="btn ghost sm" onclick="editPlanSection(${pid},'${section}')">Write it manually</button>`);
+    const card = section === 'blueprint' ? blueprintCard({blueprint: doc.content})
+               : section === 'architecture' ? architectureCard({architecture: doc.content})
+               : dependencyCard({dependency_analysis: doc.content});
+    return planHead(pid, section, doc) + (card || '<div class="dim">Nothing recorded.</div>');
+  }
+
+  if(section === 'team'){
+    if(!doc) return '';
+    return planHead(pid, section, doc)
+         + (leadershipCard({leadership: (doc.content||{}).leadership}) || '')
+         + planTeams((doc.content||{}).delivery_teams);
+  }
+
+  if(section === 'risks'){
+    if(!doc) return empty('No risks recorded for this project.',
+      `<button class="btn ghost sm" onclick="editPlanSection(${pid},'risks')">Add risks</button>`);
+    const c = doc.content || {};
+    return planHead(pid, 'risks', doc)
+      + secList('Risks', c.risks, 'prk', 'Things that could go wrong.')
+      + secList('Assumptions', c.assumptions, 'pas', 'What the plan takes as given.')
+      + secList('Out of scope', c.out_of_scope, 'pos', 'Deliberately not being built.');
+  }
+
+  if(section === 'modules')    return modulesPane(plan, pid);
+  if(section === 'milestones') return milestonesPane(plan, pid);
+  if(section === 'sprints')    return sprintsPane(plan, pid);
+  return '';
+}
+
+function planHead(pid, section, doc){
+  return `
+    <div class="spread" style="margin-bottom:10px">
+      <div class="row" style="gap:7px">${srcChip(doc)}
+        ${doc.version>1?`<span class="chip">v${doc.version}</span>`:''}</div>
+      <div class="row" style="gap:6px">
+        <button class="btn ghost mini" onclick="planHistory(${pid},'${section}')">History</button>
+        <button class="btn ghost mini" onclick="editPlanSection(${pid},'${section}')">Edit</button>
+      </div>
+    </div>`;
 }
 
 /* =======================================================================
@@ -3016,8 +3626,11 @@ const HELP = {
 
 function helpPanel(key){
   const h = HELP[key];
+  const was = document.querySelector('.help-pop');
+  if(was){ was.remove(); if(was.dataset.key === key) return; }   // same button toggles
   if(!h) return;
   const box = document.createElement('div');
+  box.dataset.key = key;
   box.className = 'card card-pad help-pop';
   box.innerHTML = `
     <div class="spread" style="margin-bottom:7px">
@@ -3033,6 +3646,17 @@ function helpPanel(key){
     <table><tbody>${TERMS.map(([t,d])=>
       `<tr><td style="width:96px"><b>${t}</b></td><td class="dim">${d}</td></tr>`).join('')}</tbody></table>`;
   document.body.appendChild(box);
+
+  // click anywhere outside to dismiss — registered next tick so the click that
+  // opened it does not immediately close it again
+  setTimeout(()=>{
+    const away = ev => {
+      if(box.contains(ev.target)) return;
+      box.remove();
+      document.removeEventListener('mousedown', away, true);
+    };
+    document.addEventListener('mousedown', away, true);
+  }, 0);
 }
 
 /* ---- steps 6-9 and 15: the leadership slate ---- */
@@ -3410,12 +4034,97 @@ let prop_id_for_changes = null, SECTIONS = {}, CP_FILES = [], CP_DRAFTS = {}, CP
 const ST_LABEL = {approved:'Approved', pending:'Pending review', 'changes requested':'Changes requested'};
 const ST_CLASS = {approved:'approved', pending:'pending', 'changes requested':'changes'};
 
+
+/* ---- Section sign-off gate ---------------------------------------------
+   The whole point of the review is that a human reads each section. If the
+   Approve button works while six sections are still untouched, the review is
+   theatre. So the button reports what is left and refuses until it is zero. */
+/* Phases is one pane over two sections (tasks + sprints), so it signs off both.
+   Reading only `tasks` made the header say Approved while `sprints` quietly held
+   the gate shut, with no pane left to click. A pane is approved when every
+   section under it is. */
+const SEC_COVERS = {tasks: ['tasks', 'sprints']};
+const SEC_LABEL  = {tasks: 'Phases', sprints: 'Phases'};
+const COVERED_BY = {};
+Object.entries(SEC_COVERS).forEach(([pane, ks]) => ks.forEach(k => COVERED_BY[k] = pane));
+
+const paneOf   = k => COVERED_BY[k] || k;
+const paneKeys = pane => (SEC_COVERS[pane] || [pane]).filter(k => SECTIONS[k]);
+
+function paneStatus(pane){
+  const ks = paneKeys(pane);
+  if(!ks.length) return null;
+  if(ks.some(k => SECTIONS[k].status === 'changes requested')) return 'changes requested';
+  return ks.every(k => SECTIONS[k].status === 'approved') ? 'approved' : 'pending';
+}
+
+function signoff(){
+  const panes = [...new Set(Object.keys(SECTIONS).map(paneOf))];
+  const left = panes.filter(k => paneStatus(k) !== 'approved');
+  const changes = panes.filter(k => paneStatus(k) === 'changes requested');
+  const name = k => SEC_LABEL[k] || (SECTIONS[k] || {}).label || k;
+  return {total: panes.length, done: panes.length - left.length,
+          left, leftNames: left.map(name), changes,
+          ready: panes.length > 0 && left.length === 0};
+}
+
+/* progress bar + a jump link to whatever still needs reading */
+function signoffBar(){
+  const g = signoff();
+  if(!g.total) return '';
+  const pct = Math.round(100 * g.done / g.total);
+  const name = k => SEC_LABEL[k] || (SECTIONS[k] || {}).label || k;
+  return `
+    <div class="so ${g.ready ? 'ok' : ''}">
+      <div class="so-bar"><i style="width:${pct}%"></i></div>
+      <div class="so-txt">
+        ${g.ready
+          ? `<b>All ${g.total} sections approved</b> — ready to create the project.`
+          : `<b>${g.done} of ${g.total} sections approved</b> · ${g.leftNames.length} still to review${
+              g.changes.length ? ` · ${g.changes.length} with changes requested` : ''}`}
+      </div>
+      ${g.ready ? '' : `<div class="so-left">${g.left.slice(0,7).map(k=>
+        `<button type="button" class="so-chip ${paneStatus(k)==='changes requested'?'warn':''}"
+          onclick="ppTab('${SEC2TAB[k]||k}')">${name(k)}</button>`).join('')}${
+        g.left.length>7?`<span class="dim" style="font-size:10.5px">+${g.left.length-7} more</span>`:''}</div>`}
+    </div>`;
+}
+
+/* the review panes are keyed by tab id, the sections by entity name */
+const SEC2TAB = {architecture:'arch', dependencies:'deps', modules:'scope', tasks:'phases'};
+
+function repaintSignoff(){
+  const host = document.getElementById('so-host');
+  if(host) host.innerHTML = signoffBar();
+  const btn = document.getElementById('approve-btn');
+  if(btn){
+    const g = signoff();
+    btn.classList.toggle('ghost', !g.ready);
+    btn.style.opacity = g.ready ? '' : '.6';
+    btn.textContent = g.ready ? '✅ Approve & create project'
+                              : `Approve & create project (${g.done}/${g.total})`;
+  }
+}
+
+/* Clicking while incomplete is a teaching moment, not a dead button. */
+function tryApprove(id){
+  const g = signoff();
+  if(g.ready) return decideProposal(id, 'approve');
+  const name = k => SEC_LABEL[k] || (SECTIONS[k] || {}).label || k;
+  const list = g.leftNames.map(n => '  • ' + n).join('\n');
+  alert(`You have to approve all ${g.total} sections before the project can be created.\n\n`
+      + `Approved so far: ${g.done} of ${g.total}\n`
+      + `Still waiting on ${g.leftNames.length}:\n${list}\n\n`
+      + `Open each one and press "Approve section" at the bottom.`);
+  ppTab(SEC2TAB[g.left[0]] || g.left[0]);
+}
+
 /* Header shown at the top of every section pane. */
 function sectionHead(key, title, desc){
   const s = SECTIONS[key];
   if(!s) return `<div class="sh"><div><h3>${title}</h3>
     <div class="sub">${desc||''}</div></div></div>`;
-  const st = s.status || 'pending';
+  const st = paneStatus(key) || s.status || 'pending';
   return `
     <div class="sh">
       <div>
@@ -3435,7 +4144,7 @@ function sectionHead(key, title, desc){
 function sectionActions(key){
   const s = SECTIONS[key];
   if(!s || !prop_id_for_changes) return '';
-  const done = s.status === 'approved';
+  const done = paneStatus(key) === 'approved';
   return `
     <div class="sh-act">
       <button type="button" class="btn ghost sm" onclick="openChange('${key}')">💬 Request changes</button>
@@ -3651,12 +4360,18 @@ async function submitChange(key){
 
 async function approveSection(key){
   try{
-    const r = await fetch(`${AGENT}/proposals/${prop_id_for_changes}/sections/${key}/approve`,
-      {method:'POST', headers:{'Content-Type':'application/json'},
-       body: JSON.stringify({username: user()})});
-    if(!r.ok) throw new Error('could not approve');
-    const out = await r.json();
-    if(SECTIONS[key]){ SECTIONS[key].status = 'approved'; SECTIONS[key].history = out.history; }
+    let out;
+    for(const k of (SEC_COVERS[key] || [key])){
+      if(!SECTIONS[k]) continue;
+      const r = await fetch(`${AGENT}/proposals/${prop_id_for_changes}/sections/${k}/approve`,
+        {method:'POST', headers:{'Content-Type':'application/json'},
+         body: JSON.stringify({username: user()})});
+      if(!r.ok) throw new Error('could not approve');
+      out = await r.json();
+      SECTIONS[k].status = 'approved'; SECTIONS[k].history = out.history;
+    }
+    if(!out) return;
+    repaintSignoff();
     const tab = ppCurrent();
     const full = await (await fetch(`${AGENT}/proposals/${prop_id_for_changes}`)).json();
     renderProposal(full); ppTab(tab);
@@ -3729,7 +4444,7 @@ function renderProposal(prop){
           return `
           <button type="button" class="pp-tab${i?' ':' on '}" data-pane="${id}" onclick="ppTab('${id}')"
                   title="${hp?String(hp.what).replace(/"/g,'&quot;'):''}">
-            <span>${label}</span>
+            <span>${paneStatus(k) === 'approved' ? '<i class="tab-ok">✓</i> ' : ''}${label}</span>
             ${badge?`<span class="pp-badge">${badge}</span>`:''}
             ${hp?`<span class="ii" onclick="event.stopPropagation();helpPanel('${k}')"
                    title="What is this section?">i</span>`:''}
@@ -3815,12 +4530,16 @@ function renderProposal(prop){
       </div>
     </div>
 
-    <div class="modal-foot" style="border-top:1px solid var(--border);padding-top:14px;margin-top:14px">
-      <button class="btn ghost" style="color:var(--danger);border-color:var(--danger);background:var(--surface)"
-        onclick="decideProposal(${prop.proposal_id},'reject')">Reject</button>
-      <button class="btn ghost" onclick="decideProposal(${prop.proposal_id},'pending')">Save as pending</button>
-      <button class="btn" onclick="decideProposal(${prop.proposal_id},'approve')">✅ Approve &amp; create project</button>
+    <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:14px">
+      <div id="so-host">${signoffBar()}</div>
+      <div class="modal-foot" style="margin-top:10px">
+        <button class="btn ghost" style="color:var(--danger);border-color:var(--danger);background:var(--surface)"
+          onclick="decideProposal(${prop.proposal_id},'reject')">Reject</button>
+        <button class="btn ghost" onclick="decideProposal(${prop.proposal_id},'pending')">Save as pending</button>
+        <button class="btn" id="approve-btn" onclick="tryApprove(${prop.proposal_id})">✅ Approve &amp; create project</button>
+      </div>
     </div>`);
+  repaintSignoff();
 }
 /* The model sometimes returns an object where the schema says string — a milestone
    object inside objectives, a {criterion: …} inside acceptance_criteria. Rendering
@@ -3954,7 +4673,40 @@ async function refineProposal(id){
     renderProposal({proposal_id:id, version:out.version, proposal:out.proposal,
                     client_name:null,
                     revisions_note:`<div class="dim" style="font-size:11.5px;margin-top:10px">Applied: “${fb}”</div>`});
-  }catch(e){ toast(e.message,'err'); openProposal(id); }
+  }catch(e){
+    // Silently re-opening the review left the user with no idea whether the
+    // project had been created. Say so, and check before claiming either way.
+    let made = null;
+    try{
+      const pr = await (await fetch(`${AGENT}/proposals/${id}`)).json();
+      if(pr && pr.project_id) made = pr;
+    }catch(_){}
+    if(made && made.status === 'Approved'){
+      await loadRefs();
+      openModal(`<h2>✅ Project created</h2>
+        <div class="dim" style="font-size:12.5px;margin:-8px 0 16px">
+          The project was created. One of the follow-up steps reported a problem,
+          so open it and check the tasks look right.</div>
+        <div class="card card-pad" style="border-color:var(--warning);margin-bottom:14px">
+          <b style="font-size:12.5px;color:#B45309">What the server said</b>
+          <div class="dim" style="font-size:11.5px;margin-top:4px">${txt(e.message)}</div></div>
+        <div class="modal-foot"><button class="btn ghost" onclick="closeModal();go('projects')">All projects</button>
+          <button class="btn" onclick="closeModal();openProjectById(${made.project_id})">Open project</button></div>`);
+      return;
+    }
+    openModal(`<h2>⚠️ Could not create the project</h2>
+      <div class="dim" style="font-size:12.5px;margin:-8px 0 14px">
+        ${made ? 'A project may have been partly created — check the projects list before retrying.'
+               : 'Nothing was created. Your plan is unchanged, so you can try again.'}</div>
+      <div class="card card-pad" style="border-color:var(--danger);margin-bottom:14px">
+        <b style="font-size:12.5px;color:var(--danger)">What went wrong</b>
+        <div class="dim" style="font-size:11px;margin-top:4px;line-height:1.55;
+             max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-word">${txt(e.message)}</div></div>
+      <div class="modal-foot">
+        <button class="btn ghost" onclick="closeModal();go('projects')">Check projects</button>
+        <button class="btn ghost" onclick="openProposal(${id})">Back to the plan</button>
+        <button class="btn" onclick="decideProposal(${id},'approve')">Try again</button></div>`);
+  }
 }
 
 async function decideProposal(id, action){
@@ -3966,12 +4718,21 @@ async function decideProposal(id, action){
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({username: user()})});
     if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || 'failed');
     const out = await r.json();
+    if(action === 'approve' && out.error && out.project_id){
+      await loadRefs();
+      openModal(`<h2>Already approved</h2>
+        <div class="dim" style="font-size:12.5px;margin:-8px 0 16px">
+          This plan was approved before — the project already exists. Nothing was created twice.</div>
+        <div class="modal-foot"><button class="btn ghost" onclick="closeModal();go('projects')">All projects</button>
+          <button class="btn" onclick="closeModal();openProjectById(${out.project_id})">Open project</button></div>`);
+      return;
+    }
     if(action === 'approve'){
       await loadRefs();
       openModal(`<h2>✅ Project created</h2>
         <div class="dim" style="font-size:12.5px;margin:-8px 0 16px">Approved plan saved as v1 on the project's AI thread.</div>
         <div class="kpis" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
-          <div class="kpi"><div class="val">${out.tasks_created}</div><div class="lbl">Tasks created</div></div>
+          <div class="kpi"><div class="val">${out.tasks_created ?? 0}</div><div class="lbl">Tasks created</div></div>
           <div class="kpi"><div class="val" style="color:var(--success)">${(out.assigned||[]).length}</div><div class="lbl">Assigned</div></div>
           <div class="kpi"><div class="val">${out.dependencies||0}</div><div class="lbl">Dependencies</div></div>
         </div>
@@ -4079,50 +4840,91 @@ async function openProjectById(id){
 async function loadProjectSummary(pid, showVersion){
   const box = $('#psum'); if(!box) return;
   try{
-    const data = await (await fetch(`${AGENT}/projects/${pid}/summary`)).json();
+    const data = await ag(`/projects/${pid}/summary`);
     let shown = data.latest;
     if(showVersion && (!shown || shown.version !== showVersion)){
-      shown = await (await fetch(`${AGENT}/projects/${pid}/summary/${showVersion}`)).json();
+      shown = await ag(`/projects/${pid}/summary/${showVersion}`);
     }
     box.innerHTML = renderProjectSummary(pid, shown, data.history || [], data.thread_id);
   }catch(e){
-    box.innerHTML = `<div class="empty"><span class="ic">⚠️</span>Could not load summaries</div>`;
+    // A dead end with no way out is the wrong answer: say what broke, and still
+    // offer to generate — the read failing does not mean writing will.
+    box.innerHTML = `
+      <div class="card card-pad" style="border-color:var(--warning);margin-bottom:14px">
+        <b style="font-size:12.5px;color:#B45309">⚠️ Could not load the saved summaries</b>
+        <div class="dim" style="font-size:11.5px;margin-top:4px">${txt(e.message||e)}</div>
+      </div>
+      <div class="empty"><span class="ic">✨</span>No summary shown
+        <div class="dim" style="font-size:12px;margin:4px 0 14px">
+          You can still generate a fresh one from live project data.</div>
+        <button class="btn" id="ps-gen" onclick="genProjectSummary(${pid})">Generate summary →</button>
+        <button class="btn ghost sm" style="margin-left:6px" onclick="loadProjectSummary(${pid})">Try again</button>
+      </div>`;
   }
 }
 function renderProjectSummary(pid, s, hist, threadId){
-  if(!s) return `<div class="empty"><span class="ic">✨</span>
-    No AI summary yet for this project.<br><span class="dim" style="font-size:12px">Generates status, progress, risks and next steps from live project data.</span><br>
-    <button class="btn" style="margin-top:16px" onclick="genProjectSummary(${pid})">Generate summary →</button></div>`;
-  const isLatest = !hist.length || s.version === hist[0].version;
-  return `
-    <div class="spread" style="margin-bottom:14px">
-      <div class="row" style="gap:8px">
-        <span class="chip violet">Version ${s.version}</span>
-        ${isLatest ? '<span class="chip green">Latest</span>' : '<span class="chip amber">Older version</span>'}
-        <span class="dim" style="font-size:11.5px">${new Date(s.generated_at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
-          ${s.generated_by?`· by ${s.generated_by}`:''}</span>
+  hist = hist || [];
+  const head = `
+    <div class="spread" style="margin-bottom:12px">
+      <div>
+        <b style="font-size:13px">Project status summary</b>
+        <div class="dim" style="font-size:11.5px;margin-top:2px">
+          Written from the live tasks, team, risks and timeline. Each run is kept as a version.</div>
       </div>
-      <button class="btn sm" id="ps-gen" onclick="genProjectSummary(${pid})">↻ Regenerate</button>
+      <button class="btn sm" id="ps-gen" onclick="genProjectSummary(${pid})" style="flex:none">
+        ${s ? '↻ Regenerate' : '✨ Generate'}</button>
+    </div>`;
+
+  if(!s) return head + `
+    <div class="empty"><span class="ic">✨</span>No summary yet
+      <div class="dim" style="font-size:12px;margin-top:4px">
+        Press Generate — it takes a few seconds.</div></div>`
+    + summaryHistory(pid, {version: 0}, hist);
+
+  const isLatest = !hist.length || s.version === hist[0].version;
+  return head + `
+    <div class="row" style="gap:8px;margin-bottom:9px;flex-wrap:wrap">
+      <span class="chip violet">Version ${s.version}</span>
+      ${isLatest ? '<span class="chip green">Latest</span>'
+                 : `<span class="chip amber">Older version</span>
+                    <span class="lnk" onclick="loadProjectSummary(${pid})">back to latest</span>`}
+      <span class="dim" style="font-size:11.5px">${fmtWhen(s.generated_at)}${
+        s.generated_by ? ' · by ' + s.generated_by : ''}</span>
     </div>
     <div class="card card-pad" style="font-size:13.3px;line-height:1.7">${md(s.summary_content)}</div>
-    ${hist.length > 1 ? `
-      <details style="margin-top:16px">
-        <summary style="cursor:pointer;font-size:12.5px;font-weight:650;color:var(--text-2);padding:8px 0">
-          Version history (${hist.length})</summary>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-          ${hist.map(h=>`
-            <div class="card card-pad" style="padding:11px 14px;cursor:pointer;${h.version===s.version?'border-color:var(--primary)':''}"
-                 onclick="loadProjectSummary(${pid}, ${h.version})">
-              <div class="spread"><div class="row" style="gap:7px">
-                <span class="chip ${h.version===hist[0].version?'green':''}">v${h.version}</span>
-                <span class="dim" style="font-size:11.5px">${new Date(h.generated_at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div>
-                ${h.version===s.version?'<span class="dim" style="font-size:11px">viewing</span>':''}</div>
-              <div class="dim" style="font-size:11.5px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${(h.preview||'').replace(/[#*]/g,'')}</div>
-            </div>`).join('')}
-        </div>
-      </details>` : ''}
-    ${threadId ? `<div class="dim" style="font-size:10.5px;margin-top:12px">Project AI thread: <code>${threadId}</code></div>` : ''}`;
+    ${summaryHistory(pid, s, hist)}
+    ${threadId ? `<div class="dim" style="font-size:10.5px;margin-top:12px">
+      Project AI thread: <code>${threadId}</code></div>` : ''}`;
 }
+
+const fmtWhen = v => v ? new Date(v).toLocaleString('en-IN',
+  {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : '';
+
+/* Every version is kept, so it is worth being able to reach them — open one to
+   read it, compare against what the plan said at the time. */
+function summaryHistory(pid, cur, hist){
+  if(!hist || hist.length < 1) return '';
+  return `
+    <details class="fold" style="margin-top:14px" ${hist.length===1?'':''}>
+      <summary><span style="font-size:11.5px;font-weight:600">
+        Version history <span class="dl-n">${hist.length}</span></span></summary>
+      <div class="fold-in">
+        ${hist.map(h=>`
+          <div class="card card-pad" style="padding:9px 12px;margin-bottom:6px;cursor:pointer;${
+              h.version===cur.version?'border-color:var(--primary)':''}"
+               onclick="loadProjectSummary(${pid}, ${h.version})">
+            <div class="spread"><div class="row" style="gap:7px">
+              <span class="chip ${h.version===hist[0].version?'green':''}">v${h.version}</span>
+              <span class="dim" style="font-size:11px">${fmtWhen(h.generated_at)}${
+                h.generated_by?' · '+h.generated_by:''}</span></div>
+              ${h.version===cur.version?'<span class="dim" style="font-size:10.5px">viewing</span>':''}</div>
+            <div class="dim" style="font-size:11px;margin-top:4px;overflow:hidden;
+                 text-overflow:ellipsis;white-space:nowrap">${(h.preview||'').replace(/[#*]/g,'')}</div>
+          </div>`).join('')}
+      </div>
+    </details>`;
+}
+
 async function genProjectSummary(pid){
   const box = $('#psum'); if(!box) return;
   const btn = $('#ps-gen'); if(btn){ btn.disabled = true; btn.textContent = 'Generating…'; }
@@ -4186,7 +4988,7 @@ VIEWS.tasks = async ()=>{
     <div class="fade-in">
       <div class="spread" style="margin-bottom:var(--s4)">
         <div class="row">
-          <div class="seg">${['board','list','calendar'].map(v=>`<button class="${f.view===v?'on':''}" data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
+          <div class="seg">${['board','list','sprints','calendar'].map(v=>`<button class="${f.view===v?'on':''}" data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
           <input class="inp" id="t-q" placeholder="Search tasks…" value="${f.q}" style="width:190px">
           <select class="inp" id="t-pj"><option value="">All projects</option>${S.projects.map(p=>`<option value="${p.project_id}" ${f.project==p.project_id?'selected':''}>${p.project_name}</option>`).join('')}</select>
           <select class="inp" id="t-pr"><option value="">Any priority</option>${['High','Medium','Low'].map(s=>`<option ${f.priority===s?'selected':''}>${s}</option>`).join('')}</select>
@@ -4212,6 +5014,7 @@ VIEWS.tasks = async ()=>{
             <td>${pill(t.priority)}</td><td>${pill(t.status)}</td>
             <td class="dim">${fmtDate(t.planned_end)}</td><td class="dim">${t.estimated_days??'—'}/${t.actual_days??'—'}</td></tr>`).join('')}
           </tbody></table></div><div class="tbl-foot"><span>${list.length} tasks</span></div></div>`
+      : f.view === 'sprints' ? sprintsView(f)
       : taskCalendar(list)}
     </div>`;
 
@@ -4222,7 +5025,354 @@ VIEWS.tasks = async ()=>{
   $$('[data-tid]').forEach(el=> el.onclick = ()=> taskDrawer(+el.dataset.tid));
   enableDnD();
   enableBulkSelect();
+  if(f.view === 'sprints' && f.project) loadBacklog(+f.project);
 };
+
+
+/* =======================================================================
+   Backlog — sprints and their work, the way a delivery team actually plans.
+
+   The board answers "what is moving right now". This answers "what is in this
+   sprint, what is waiting, and can the team hold it". A sprint is a real row
+   now, so it can be started and completed; a task carries sprint_no, so moving
+   one between sprints is a single column write and not a second source of truth.
+   ======================================================================= */
+let BL = null, BL_OPEN = {}, BL_DRAG = null;
+
+function sprintsView(f){
+  if(!f.project) return `
+    <div class="empty"><span class="ic">🏃</span>Pick a project
+      <div class="dim" style="font-size:12px;margin-top:4px">
+        Sprints belong to a project — choose one from the dropdown above.</div></div>`;
+  return `<div id="backlog"><div class="sk" style="height:220px"></div></div>`;
+}
+
+async function loadBacklog(pid, keepScroll){
+  const host = $('#backlog'); if(!host) return;
+  const y = keepScroll ? window.scrollY : null;
+  try{
+    BL = await ag(`/projects/${pid}/backlog`);
+    host.innerHTML = backlogHtml(pid);
+    wireBacklog(pid);
+    if(y !== null) window.scrollTo(0, y);
+  }catch(e){
+    host.innerHTML = `<div class="empty"><span class="ic">⚠️</span>Could not load the backlog
+      <div class="dim" style="font-size:11.5px;margin-top:4px">${txt(e.message||e)}</div></div>`;
+  }
+}
+
+/* "Weeks 3–4" is what people plan in; a date range is what the database stores.
+   Show both — the weeks first, because that is the question being asked. */
+function blWeeks(sp){
+  const start = ((BL||{}).project||{}).start_date;
+  if(!start || !sp.start_date) return '';
+  const wk = d => Math.max(1, Math.floor((new Date(d) - new Date(start)) / 6048e5) + 1);
+  const a = wk(sp.start_date), b = sp.end_date ? wk(sp.end_date) : a;
+  return a === b ? `Week ${a}` : `Weeks ${a}–${b}`;
+}
+
+function backlogHtml(pid){
+  const b = BL || {};
+  const sprints = b.sprints || [];
+  const active = b.active_sprint;
+
+  if(!sprints.length) return `
+    <div class="empty"><span class="ic">🏃</span>This project has no sprints yet
+      <div class="dim" style="font-size:12px;margin:4px 0 14px;max-width:460px">
+        ${(b.backlog?.tasks||[]).length
+          ? `All ${b.backlog.tasks.length} tasks are sitting in the backlog. Lay sprints across
+             the project's own start and end dates and each dated task drops into the one it
+             falls in — nothing is moved that is already placed.`
+          : 'Approve an AI delivery plan, or add sprints and start moving tasks into them.'}
+      </div>
+      <div class="row" style="gap:7px;justify-content:center">
+        <button class="btn" onclick="genSprintsForm(${pid})">✨ Plan sprints</button>
+        <button class="btn ghost sm" onclick="sprintFormFromBacklog(${pid})">+ Add one manually</button>
+      </div>
+    </div>
+    ${(b.backlog?.tasks||[]).length ? backlogGroup(pid, b.backlog) : ''}`;
+
+  return `
+    <div class="spread" style="margin-bottom:12px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <b style="font-size:13px">Backlog</b>
+        <span class="dim" style="font-size:11.5px">${sprints.length} sprints ·
+          ${(b.totals||{}).tasks||0} tasks · ${(b.totals||{}).person_days||0}d of work${
+          (b.project||{}).start_date?` · from ${fmtDate(b.project.start_date)}`:''}</span>
+        ${active?`<span class="chip blue">Sprint ${active} running</span>`
+                :'<span class="chip">no sprint running</span>'}
+      </div>
+      <div class="row" style="gap:6px">
+        <button class="btn ghost sm" onclick="blToggleAll(true)">Expand all</button>
+        <button class="btn ghost sm" onclick="blToggleAll(false)">Collapse all</button>
+        <button class="btn ghost sm" onclick="genSprintsForm(${pid})">✨ Plan sprints</button>
+        <button class="btn ghost sm" onclick="sprintFormFromBacklog(${pid})">+ Sprint</button>
+      </div>
+    </div>
+
+    ${active ? sprintBoard(b, active) : ''}
+
+    ${sprints.map(sp => sprintGroup(pid, sp, active)).join('')}
+    ${backlogGroup(pid, b.backlog || {tasks:[], totals:{}})}`;
+}
+
+/* the running sprint gets a board — that is the question you ask hourly */
+function sprintBoard(b, no){
+  const sp = (b.sprints||[]).find(s => s.sprint_no === no) || {};
+  const items = sp.tasks || [];
+  const t = sp.totals || {};
+  const pct = t.tasks ? Math.round(100 * t.done / t.tasks) : 0;
+  return `
+    <div class="card card-pad" style="margin-bottom:14px;border-color:var(--primary)">
+      <div class="spread" style="margin-bottom:9px;flex-wrap:wrap;gap:8px">
+        <div>
+          <b style="font-size:12.5px">Sprint ${no} — running now</b>
+          <div class="ms-sub">${txt(sp.goal||sp.name||'')}${sp.end_date?` · ends ${fmtDate(sp.end_date)}`:''}</div>
+        </div>
+        <div class="row" style="gap:8px">
+          <span class="dim" style="font-size:11.5px">${t.done||0}/${t.tasks||0} done · ${pct}%</span>
+          <div class="bar" style="height:6px;width:120px"><i style="width:${pct}%"></i></div>
+        </div>
+      </div>
+      <div class="board sprint-board">${T_STATUS.map(st=>{
+        const col = items.filter(x=>x.status===st);
+        return `<div class="col" data-status="${st}"><div class="col-head">
+          <span class="n">${st}</span><span class="c">${col.length}</span></div>
+          ${col.map(x=>blCard(x, true)).join('')}</div>`;}).join('')}</div>
+    </div>`;
+}
+
+function sprintGroup(pid, sp, active){
+  const key = 's' + sp.sprint_no;
+  const open = BL_OPEN[key] !== false;
+  const t = sp.totals || {};
+  const cap = Number(sp.capacity_person_days || 0);
+  const load = cap ? Math.round(100 * t.person_days / cap) : null;
+  const tone = load === null ? '' : load > 100 ? 'red' : load < 40 ? 'amber' : 'green';
+  // a closed sprint can be reopened — plans change after a retro
+  const next = sp.status === 'Planned' ? 'Active' : sp.status === 'Active' ? 'Closed' : 'Active';
+  const label = sp.status === 'Planned' ? 'Start sprint'
+              : sp.status === 'Active' ? 'Complete sprint' : 'Reopen';
+
+  return `
+    <div class="bl-grp ${sp.sprint_no===active?'on':''}" data-drop="${sp.sprint_no}">
+      <div class="bl-head" onclick="blToggle('${key}')">
+        <span class="bl-caret">${open?'▾':'▸'}</span>
+        <span style="min-width:0;flex:1">
+          <b style="font-size:12.5px">${txt(sp.name || 'Sprint ' + sp.sprint_no)}</b>
+          ${blWeeks(sp)?`<span class="chip" style="margin-left:6px">${blWeeks(sp)}</span>`:''}
+          <span class="chip ${SP_TONE[sp.status]||''}" style="margin-left:4px">${sp.status}</span>
+          <div class="ms-sub">${sp.start_date?fmtDate(sp.start_date):'no dates'} → ${
+            sp.end_date?fmtDate(sp.end_date):'—'}${sp.goal?' · '+txt(sp.goal):''}</div>
+        </span>
+        <span class="row" style="gap:8px;flex:none" onclick="event.stopPropagation()">
+          <span class="dim" style="font-size:11px">${t.tasks||0} tasks · ${t.person_days||0}d</span>
+          ${load!==null?`<span class="chip ${tone}" title="Planned work against this sprint's capacity">${load}%</span>`:''}
+          ${next?`<button class="btn ghost mini" onclick="blSprintStatus(${pid},${sp.sprint_no},'${next}')">${label}</button>`:''}
+          <span class="lnk" onclick="sprintFormFromBacklog(${pid},${sp.sprint_no})">✎</span>
+        </span>
+      </div>
+      ${open?`<div class="bl-body">${
+        (sp.tasks||[]).length ? sp.tasks.map(x=>blRow(x, pid)).join('')
+        : '<div class="bl-drop-hint">Drag tasks here to plan them into this sprint</div>'}</div>`:''}
+    </div>`;
+}
+
+function backlogGroup(pid, b){
+  const open = BL_OPEN.backlog !== false;
+  const t = b.totals || {};
+  return `
+    <div class="bl-grp" data-drop="">
+      <div class="bl-head" onclick="blToggle('backlog')">
+        <span class="bl-caret">${open?'▾':'▸'}</span>
+        <span style="min-width:0;flex:1">
+          <b style="font-size:12.5px">Backlog</b>
+          <div class="ms-sub">Not in any sprint yet</div>
+        </span>
+        <span class="dim" style="font-size:11px;flex:none">${t.tasks||0} tasks · ${t.person_days||0}d</span>
+      </div>
+      ${open?`<div class="bl-body">${
+        (b.tasks||[]).length ? b.tasks.map(x=>blRow(x, pid)).join('')
+        : '<div class="bl-drop-hint">Nothing waiting — every task is in a sprint</div>'}</div>`:''}
+    </div>`;
+}
+
+function blRow(t, pid){
+  return `
+    <div class="bl-row" draggable="true" data-task="${t.task_id}" onclick="taskDrawer(${t.task_id})">
+      <span class="bl-grip" title="Drag to another sprint">⠿</span>
+      <span style="min-width:0;flex:1">
+        <b style="font-size:12px">${txt(t.task_name)}</b>
+        ${t.module?`<div class="ms-sub">${txt(t.module)}${t.feature?' › '+txt(t.feature):''}</div>`:''}
+      </span>
+      <span class="row" style="gap:7px;flex:none">
+        ${(t.subtasks||{}).total?`<span class="chip ${
+          t.subtasks.done===t.subtasks.total?'green':''}" title="Subtasks ticked off">☑ ${
+          t.subtasks.done}/${t.subtasks.total}</span>`:''}
+        ${pill(t.priority)}${pill(t.status)}
+        <span class="dim" style="font-size:11px">${t.estimated_days??'—'}d</span>
+        ${t.assignee_name
+          ? `<span class="avatar sm" title="${t.assignee_name}">${initials(t.assignee_name)}</span>`
+          : '<span class="chip red">no owner</span>'}
+      </span>
+    </div>`;
+}
+
+function blCard(t){
+  return `
+    <div class="tcard" draggable="true" data-task="${t.task_id}" onclick="taskDrawer(${t.task_id})">
+      <div style="font-size:12px;font-weight:600;line-height:1.4">${txt(t.task_name)}</div>
+      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
+        ${pill(t.priority)}<span class="dim" style="font-size:10.5px">${t.estimated_days??'—'}d</span>
+        ${t.assignee_name?`<span class="avatar sm">${initials(t.assignee_name)}</span>`:''}
+      </div>
+    </div>`;
+}
+
+const SP_TONE = {'Planned':'', 'Active':'blue', 'Closed':'green'};
+
+function blToggle(key){
+  BL_OPEN[key] = BL_OPEN[key] === false;
+  const pid = +(S.filters.task||{}).project;
+  $('#backlog').innerHTML = backlogHtml(pid); wireBacklog(pid);
+}
+function blToggleAll(open){
+  (BL.sprints||[]).forEach(s => BL_OPEN['s'+s.sprint_no] = open);
+  BL_OPEN.backlog = open;
+  const pid = +(S.filters.task||{}).project;
+  $('#backlog').innerHTML = backlogHtml(pid); wireBacklog(pid);
+}
+
+/* drag a task between sprints — one column write, no reordering to persist */
+function wireBacklog(pid){
+  $$('#backlog [data-task]').forEach(el=>{
+    el.addEventListener('dragstart', e=>{ BL_DRAG = +el.dataset.task;
+      el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+    el.addEventListener('dragend', ()=>{ BL_DRAG = null; el.classList.remove('dragging'); });
+  });
+  $$('#backlog .bl-grp').forEach(g=>{
+    g.addEventListener('dragover', e=>{ e.preventDefault(); g.classList.add('over'); });
+    g.addEventListener('dragleave', ()=> g.classList.remove('over'));
+    g.addEventListener('drop', async e=>{
+      e.preventDefault(); g.classList.remove('over');
+      if(BL_DRAG == null) return;
+      const to = g.dataset.drop === '' ? null : +g.dataset.drop;
+      await blMove(pid, BL_DRAG, to);
+    });
+  });
+}
+
+async function blMove(pid, taskId, sprintNo){
+  try{
+    const qs = sprintNo == null ? '' : `sprint_no=${sprintNo}&`;
+    const r = await ag(`/tasks/${taskId}/sprint?${qs}username=${encodeURIComponent(user())}`, 'POST');
+    toast(`${r.task_name} → ${sprintNo == null ? 'Backlog' : 'Sprint ' + sprintNo}`, 'ok');
+    loadBacklog(pid, true);
+  }catch(e){ toast(e.message, 'err'); }
+}
+
+async function blSprintStatus(pid, no, status){
+  if(status === 'Closed'){
+    const sp = (BL.sprints||[]).find(s=>s.sprint_no===no) || {};
+    const left = (sp.totals||{}).tasks - (sp.totals||{}).done;
+    if(left > 0 && !confirm(
+      `Sprint ${no} still has ${left} unfinished task(s).\n\n` +
+      `Complete it anyway? The tasks stay where they are — move them to the next ` +
+      `sprint or the backlog afterwards.`)) return;
+  }
+  try{
+    await ag(`/projects/${pid}/sprints/${no}/status?status=${status}`, 'POST', {username:user()});
+    toast(`Sprint ${no} → ${status}`, 'ok');
+    loadBacklog(pid, true);
+  }catch(e){ toast(e.message, 'err'); }
+}
+
+
+/* Lay sprints across the project window. Cadence is a real choice — two weeks
+   suits most teams, one week suits short fixed-scope work, three or four suit
+   long enterprise builds — so ask rather than assume. */
+function genSprintsForm(pid){
+  const b = BL || {};
+  const pr = b.project || {};
+  const loose = (b.backlog?.tasks||[]).length;
+  const weeks = pr.start_date && pr.end_date
+    ? Math.max(1, Math.round((new Date(pr.end_date) - new Date(pr.start_date)) / 6048e5)) : null;
+  const opt = d => `<option value="${d}" ${d===14?'selected':''}>${
+    d===7?'1 week':d===14?'2 weeks (most common)':d===21?'3 weeks':'4 weeks'}</option>`;
+
+  planModal(`
+    <h2>Plan sprints</h2>
+    <div class="dim" style="font-size:12px;margin:-8px 0 14px">
+      Sprints are laid across this project's own dates${
+        weeks?` — ${fmtDate(pr.start_date)} to ${fmtDate(pr.end_date)}, about ${weeks} weeks`:''}.
+    </div>
+    <form id="gs-form" class="fgrid" onsubmit="return false">
+      <label class="f">Sprint length ${info('How long one sprint runs. The number of sprints falls out of this and the project dates.')}
+        <select name="sprint_days">${[7,14,21,28].map(opt).join('')}</select></label>
+      <label class="f">Existing tasks ${info('Each task lands in the sprint its planned dates fall inside. Tasks already in a sprint are never moved.')}
+        <select name="assign">
+          <option value="true">Place them into sprints by date</option>
+          <option value="false">Leave everything in the backlog</option>
+        </select></label>
+    </form>
+    <div id="gs-note" class="dim" style="font-size:11.5px;margin-top:10px"></div>
+    <div class="card card-pad" style="margin-top:10px;padding:9px 12px;background:var(--surface-2)">
+      <div style="font-size:11.5px;line-height:1.6">
+        <b>Nothing is destructive.</b> Sprints that already exist are left alone, and a task
+        that is already in a sprint stays where it is.${
+        loose?` ${loose} task(s) are currently unplaced.`:''}</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="runGenSprints(${pid})">Create sprints</button>
+    </div>`);
+
+  const preview = ()=>{
+    const d = +document.querySelector('#gs-form [name=sprint_days]').value;
+    const n = weeks ? Math.max(1, Math.ceil(weeks * 7 / d)) : null;
+    $('#gs-note').textContent = n
+      ? `That gives about ${n} sprint${n>1?'s':''} — Sprint 1 covers weeks 1–${Math.round(d/7)}.`
+      : 'This project has no dates, so the sprints will be built from the task dates instead.';
+  };
+  document.querySelector('#gs-form [name=sprint_days]').onchange = preview;
+  preview();
+}
+
+async function runGenSprints(pid){
+  const f = formValues('#gs-form');
+  const btn = document.querySelector('#modal .modal-foot .btn:last-child');
+  if(btn){ btn.disabled = true; btn.textContent = 'Creating…'; }
+  try{
+    const r = await ag(`/projects/${pid}/sprints/generate?sprint_days=${f.sprint_days}`
+      + `&assign=${f.assign}&username=${encodeURIComponent(user())}`, 'POST');
+    closeModal();
+    toast(`${r.created.length} sprint(s) created · ${r.tasks_placed} task(s) placed`, 'ok');
+    loadBacklog(pid);
+  }catch(e){
+    if(btn){ btn.disabled = false; btn.textContent = 'Create sprints'; }
+    toast(e.message, 'err');
+  }
+}
+
+/* the sprint form already exists for the project drawer — reuse it, and refresh
+   the backlog rather than the drawer when it saves from here */
+function sprintFormFromBacklog(pid, no){
+  PLAN = PLAN || {}; PLAN.sprints = (BL||{}).sprints || [];
+  sprintForm(pid, no);
+  const btn = document.querySelector('#modal .modal-foot .btn:last-child');
+  if(btn) btn.setAttribute('onclick', `saveSprintFrom(${pid})`);
+}
+
+async function saveSprintFrom(pid){
+  const f = formValues('#sp-form');
+  ['sprint_no','capacity_person_days','planned_person_days'].forEach(k=>{
+    if(f[k]!=null) f[k] = Number(f[k]); });
+  try{
+    await ag(`/projects/${pid}/sprints`, 'POST', {username:user(), fields:f});
+    closeModal(); toast('Sprint saved','ok');
+    loadBacklog(pid, true);
+  }catch(e){ toast(e.message,'err'); }
+}
 
 /* ---------- bulk multi-select ---------- */
 function selectedTaskIds(){ return $$('#content .sel:checked').map(c=>+c.value); }
@@ -4335,6 +5485,7 @@ async function taskDrawer(id){
         <dt>Actual</dt><dd>${fmtDate(t.actual_start)} → ${fmtDate(t.actual_end)}</dd>
         <dt>Estimate</dt><dd>${t.estimated_days??'—'} days${t.actual_days?` · actual ${t.actual_days}d`:''}${t.delay_days?` · <span style="color:${t.delay_days>0?'var(--danger)':'var(--success)'}">${t.delay_days>0?'+':''}${t.delay_days}d</span>`:''}</dd>
       </dl>
+      <div id="subtasks" style="margin-top:20px"><div class="sk" style="height:60px"></div></div>
       <div style="margin-top:20px"><div class="dim" style="font-size:11px;font-weight:700;letter-spacing:.5px;margin-bottom:6px">DESCRIPTION</div>
         <div style="font-size:13px;line-height:1.65;white-space:pre-wrap">${(t.description||'—').replace(/</g,'&lt;')}</div></div>
       <div class="row" style="margin-top:24px;flex-wrap:wrap">
@@ -4343,6 +5494,61 @@ async function taskDrawer(id){
         <button class="btn ghost sm" onclick="openAI(true);setTimeout(()=>aiSend('Estimate how long task ${id} will take'),300)">✨ Re-estimate</button>
       </div>
     </div>`);
+  loadSubtasks(id);
+}
+
+/* ---- Subtasks: the third level of Sprint → Task → Subtask ----------------
+   Stored as a checklist, not as child tasks. They are one-line items, and
+   promoting them to real tasks would double-count their effort in capacity,
+   utilisation, the board and every milestone rollup.
+   ------------------------------------------------------------------------- */
+async function loadSubtasks(taskId){
+  const host = document.getElementById('subtasks'); if(!host) return;
+  try{
+    const list = await ag(`/tasks/${taskId}/subtasks`);
+    const done = list.filter(x=>x.done).length;
+    const pct = list.length ? Math.round(100*done/list.length) : 0;
+    host.innerHTML = `
+      <div class="spread" style="margin-bottom:7px">
+        <div class="dim" style="font-size:11px;font-weight:700;letter-spacing:.5px">
+          SUBTASKS ${list.length?`<span class="dl-n">${done}/${list.length}</span>`:''}</div>
+        ${list.length?`<div class="row" style="gap:7px">
+          <div class="bar" style="height:5px;width:90px"><i style="width:${pct}%"></i></div>
+          <span class="dim" style="font-size:11px">${pct}%</span></div>`:''}
+      </div>
+      ${list.length ? list.map(x=>`
+        <label class="sub-row">
+          <input type="checkbox" ${x.done?'checked':''}
+                 onchange="tickSubtask(${taskId},${x.subtask_id},this.checked)">
+          <span class="${x.done?'is-done':''}">${txt(x.title)}</span>
+          ${x.done_by?`<span class="dim" style="font-size:10px;flex:none">${x.done_by}</span>`:''}
+          <span class="lnk" style="flex:none"
+                onclick="event.preventDefault();delSubtask(${taskId},${x.subtask_id})">✕</span>
+        </label>`).join('')
+        : '<div class="dim" style="font-size:12px;padding:2px 0 8px">No subtasks yet.</div>'}
+      <div class="row" style="gap:6px;margin-top:8px">
+        <input class="inp" id="sub-new" placeholder="Add a subtask…" style="flex:1;font-size:12px"
+               onkeydown="if(event.key==='Enter'){event.preventDefault();addSubtask(${taskId});}">
+        <button class="btn ghost sm" onclick="addSubtask(${taskId})">Add</button>
+      </div>`;
+  }catch(e){
+    host.innerHTML = `<div class="dim" style="font-size:11.5px">Could not load subtasks — ${txt(e.message)}</div>`;
+  }
+}
+
+async function tickSubtask(taskId, id, done){
+  try{ await ag(`/subtasks/${id}`, 'PATCH', {username:user(), fields:{done}}); loadSubtasks(taskId); }
+  catch(e){ toast(e.message,'err'); loadSubtasks(taskId); }
+}
+async function addSubtask(taskId){
+  const el = $('#sub-new'); const title = (el?.value||'').trim();
+  if(!title) return;
+  try{ await ag(`/tasks/${taskId}/subtasks`, 'POST', {username:user(), title}); loadSubtasks(taskId); }
+  catch(e){ toast(e.message,'err'); }
+}
+async function delSubtask(taskId, id){
+  try{ await ag(`/subtasks/${id}`, 'DELETE'); loadSubtasks(taskId); }
+  catch(e){ toast(e.message,'err'); }
 }
 async function setTaskStatus(id, status){
   try{ await api(`/tasks/${id}`,{method:'PATCH',body:JSON.stringify({status})}); toast(`→ ${status}`,'ok'); closeDrawer(); go('tasks'); }

@@ -903,7 +903,21 @@ def refine_proposal(proposal_id: int, body: RefineIn):
 def approve_proposal(proposal_id: int, body: DecisionIn):
     """Approve → NOW the project, tasks, skills, dependencies and assignments are created."""
     from . import proposal
-    out = proposal.approve(proposal_id, body.username)
+    try:
+        out = proposal.approve(proposal_id, body.username)
+    except Exception as e:
+        # "did it create the project or not?" is the only question that matters when
+        # this fails, so answer it in the error instead of returning a bare 500.
+        logging.getLogger("api").exception("approval of proposal %s failed", proposal_id)
+        made = None
+        try:
+            made = (proposal.get(proposal_id) or {}).get("project_id")
+        except Exception:
+            pass
+        raise HTTPException(500, f"Approval failed: {e}." + (
+            f" A project (#{made}) was already created before the failure — open it and "
+            f"check the tasks before retrying." if made else
+            " Nothing was created; the plan is unchanged and you can try again."))
     if "error" in out and not out.get("project_id"):
         raise HTTPException(400, out["error"])
     return out
@@ -1241,3 +1255,231 @@ def add_webhook(body: WebhookIn):
 @app.delete("/webhooks/{webhook_id}", tags=["Webhooks"])
 def delete_webhook(webhook_id: int):
     return webhooks.unsubscribe(webhook_id)
+
+
+# ---------- the delivery plan on a live project ----------
+# Every route here is the SAME code path the AI uses at approval time. A project
+# with no AI plan at all works: create it, then add milestones, sprints and
+# modules by hand and each screen fills in. `source` records who wrote a row —
+# it is provenance, never permission.
+
+class PlanRowIn(BaseModel):
+    username: str = "system"
+    fields: dict = {}
+
+
+class SectionIn2(BaseModel):
+    username: str = "system"
+    content: dict | list = {}
+    note: str = ""
+
+
+@app.get("/projects/{project_id}/plan", tags=["Plan"])
+def get_project_plan(project_id: int):
+    """All nine sections of the plan as stored on the project."""
+    from . import plan_store
+    return plan_store.get_plan(project_id)
+
+
+@app.put("/projects/{project_id}/plan/{section}", tags=["Plan"])
+def put_project_section(project_id: int, section: str, body: SectionIn2):
+    from . import plan_store
+    if section not in plan_store.DOC_SECTIONS:
+        raise HTTPException(400, f"{section} is not a document section")
+    return plan_store.put_section(project_id, section, body.content, "human",
+                                  body.username, body.note)
+
+
+@app.get("/projects/{project_id}/plan/{section}/history", tags=["Plan"])
+def project_section_history(project_id: int, section: str):
+    from . import plan_store
+    return {"section": section, "history": plan_store.section_history(project_id, section)}
+
+
+@app.post("/projects/{project_id}/plan/{section}/restore/{version}", tags=["Plan"])
+def restore_project_section(project_id: int, section: str, version: int, body: DecisionIn):
+    from . import plan_store
+    out = plan_store.restore_section(project_id, section, version, body.username)
+    if out.get("error"):
+        raise HTTPException(404, out["error"])
+    return out
+
+
+# ---- milestones ----
+@app.get("/projects/{project_id}/milestones", tags=["Plan"])
+def list_project_milestones(project_id: int):
+    from . import plan_store
+    return plan_store.list_milestones(project_id)
+
+
+@app.post("/projects/{project_id}/milestones", tags=["Plan"], status_code=201)
+def save_project_milestone(project_id: int, body: PlanRowIn):
+    """Create or update by name — the same call the AI makes at approval."""
+    from . import plan_store
+    out = plan_store.save_milestone(project_id, body.fields, "human", body.username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.delete("/milestones/{milestone_id}", tags=["Plan"])
+def delete_project_milestone(milestone_id: int):
+    from . import plan_store
+    return plan_store.delete_milestone(milestone_id)
+
+
+# ---- sprints ----
+@app.get("/projects/{project_id}/sprints", tags=["Plan"])
+def list_project_sprints(project_id: int):
+    from . import plan_store
+    return plan_store.list_sprints(project_id)
+
+
+@app.post("/projects/{project_id}/sprints", tags=["Plan"], status_code=201)
+def save_project_sprint(project_id: int, body: PlanRowIn):
+    from . import plan_store
+    out = plan_store.save_sprint(project_id, body.fields, "human", body.username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.post("/projects/{project_id}/sprints/{sprint_no}/status", tags=["Plan"])
+def set_project_sprint_status(project_id: int, sprint_no: int, status: str, body: DecisionIn):
+    """Open a sprint (Active) or close it (Closed)."""
+    from . import plan_store
+    out = plan_store.set_sprint_status(project_id, sprint_no, status, body.username)
+    if isinstance(out, dict) and out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.delete("/sprints/{sprint_id}", tags=["Plan"])
+def delete_project_sprint(sprint_id: int):
+    from . import plan_store
+    return plan_store.delete_sprint(sprint_id)
+
+
+# ---- modules and features ----
+@app.get("/projects/{project_id}/modules", tags=["Plan"])
+def list_project_modules(project_id: int):
+    from . import plan_store
+    return plan_store.list_modules(project_id)
+
+
+@app.post("/projects/{project_id}/modules", tags=["Plan"], status_code=201)
+def save_project_module(project_id: int, body: PlanRowIn):
+    from . import plan_store
+    out = plan_store.save_module(project_id, body.fields, "human", body.username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.post("/projects/{project_id}/modules/{module_id}/features", tags=["Plan"], status_code=201)
+def save_project_feature(project_id: int, module_id: int, body: PlanRowIn):
+    from . import plan_store
+    mid = module_id if module_id > 0 else None
+    out = plan_store.save_feature(project_id, mid, body.fields, "human", body.username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.delete("/modules/{module_id}", tags=["Plan"])
+def delete_project_module(module_id: int):
+    from . import plan_store
+    return plan_store.delete_module(module_id)
+
+
+@app.delete("/features/{feature_id}", tags=["Plan"])
+def delete_project_feature(feature_id: int):
+    from . import plan_store
+    return plan_store.delete_feature(feature_id)
+
+
+# ---- where the AI wanted to change something you had already decided ----
+@app.post("/plan/conflicts/{kind}/{row_id}/{field}", tags=["Plan"])
+def resolve_plan_conflict(kind: str, row_id: int, field: str, accept: bool, body: DecisionIn):
+    """Take the AI's suggestion for one field, or dismiss it. Your value is never
+    changed unless you say so here."""
+    from . import plan_store
+    out = plan_store.resolve_conflict(kind, row_id, field, accept, body.username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+# ---------- backlog: sprints and their tasks, Jira-style ----------
+@app.get("/projects/{project_id}/backlog", tags=["Plan"])
+def project_backlog(project_id: int):
+    """Every sprint with its tasks, plus everything not yet in one."""
+    from . import plan_store
+    return plan_store.backlog(project_id)
+
+
+@app.post("/tasks/{task_id}/sprint", tags=["Plan"])
+def move_task_to_sprint(task_id: int, sprint_no: int | None = None, username: str = "system"):
+    """Move a task into a sprint. Omit sprint_no to send it back to the backlog."""
+    from . import plan_store
+    out = plan_store.move_task(task_id, sprint_no, username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.post("/projects/{project_id}/sprints/generate", tags=["Plan"])
+def generate_project_sprints(project_id: int, sprint_days: int = 14,
+                             assign: bool = True, username: str = "system"):
+    """Lay sprints across the project's own start and end dates, and drop each
+    dated task into the sprint it falls in. Existing sprints and already-placed
+    tasks are left untouched."""
+    from . import plan_store
+    out = plan_store.generate_sprints(project_id, sprint_days, assign, username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+# ---------- subtasks: the third level of Sprint → Task → Subtask ----------
+class SubtaskIn(BaseModel):
+    username: str = "system"
+    title: str = ""
+    assigned_employee_id: int | None = None
+
+
+class SubtaskPatch(BaseModel):
+    username: str = "system"
+    fields: dict = {}
+
+
+@app.get("/tasks/{task_id}/subtasks", tags=["Plan"])
+def get_subtasks(task_id: int):
+    from . import plan_store
+    return plan_store.list_subtasks(task_id)
+
+
+@app.post("/tasks/{task_id}/subtasks", tags=["Plan"], status_code=201)
+def add_task_subtask(task_id: int, body: SubtaskIn):
+    from . import plan_store
+    out = plan_store.add_subtask(task_id, body.title, "human", body.username,
+                                 body.assigned_employee_id)
+    if isinstance(out, dict) and out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.patch("/subtasks/{subtask_id}", tags=["Plan"])
+def patch_subtask(subtask_id: int, body: SubtaskPatch):
+    """Tick it off, rename it, reassign it or reorder it."""
+    from . import plan_store
+    out = plan_store.set_subtask(subtask_id, body.fields, body.username)
+    if out.get("error"):
+        raise HTTPException(400, out["error"])
+    return out
+
+
+@app.delete("/subtasks/{subtask_id}", tags=["Plan"])
+def remove_subtask(subtask_id: int):
+    from . import plan_store
+    return plan_store.delete_subtask(subtask_id)

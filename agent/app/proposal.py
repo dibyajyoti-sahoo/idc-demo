@@ -64,6 +64,40 @@ def ensure_tables():
     x("ALTER TABLE task ADD COLUMN IF NOT EXISTS sprint_no INTEGER")
 
 
+
+# ---------------------------------------------------------------------------
+# The schema is strict: task.complexity is Easy|Medium|Hard and priority is
+# High|Medium|Low. The model is not — it has three complexity vocabularies in
+# play (task Easy/Medium/Hard, blueprint Low/Medium/High/Enterprise, estimates
+# Very High) and it mixes them. A task that came back "High" complexity used to
+# reach Postgres unchanged and blow up task_complexity_check MID-APPROVAL, after
+# the project row already existed. Fold every synonym here instead.
+_COMPLEXITY = {
+    "easy": "Easy", "low": "Easy", "simple": "Easy", "trivial": "Easy",
+    "xs": "Easy", "s": "Easy", "small": "Easy",
+    "medium": "Medium", "moderate": "Medium", "normal": "Medium", "m": "Medium",
+    "hard": "Hard", "high": "Hard", "complex": "Hard", "difficult": "Hard",
+    "very high": "Hard", "very hard": "Hard", "enterprise": "Hard",
+    "critical": "Hard", "l": "Hard", "xl": "Hard", "large": "Hard",
+}
+_PRIORITY = {
+    "high": "High", "critical": "High", "urgent": "High", "blocker": "High",
+    "p0": "High", "p1": "High", "must have": "High", "must-have": "High",
+    "medium": "Medium", "normal": "Medium", "moderate": "Medium", "p2": "Medium",
+    "should have": "Medium", "should-have": "Medium",
+    "low": "Low", "minor": "Low", "p3": "Low", "nice to have": "Low",
+    "nice-to-have": "Low", "could have": "Low", "optional": "Low",
+}
+
+
+def db_complexity(value) -> str:
+    return _COMPLEXITY.get(str(value or "").strip().lower(), "Medium")
+
+
+def db_priority(value) -> str:
+    return _PRIORITY.get(str(value or "").strip().lower(), "Medium")
+
+
 def _stamp_sprints(data: dict) -> None:
     """Copy each task's sprint number from the sprint plan onto the task itself."""
     plan = (data or {}).get("sprint_plan") or {}
@@ -84,8 +118,11 @@ class ProposedTask(BaseModel):
     description: str
     acceptance_criteria: list[str] = Field(default_factory=list)
     subtasks: list[str] = Field(default_factory=list)
-    priority: str = "Medium"
-    complexity: str = "Medium"
+    priority: str = Field(default="Medium",
+                          description="EXACTLY one of: High, Medium, Low")
+    complexity: str = Field(default="Medium",
+                            description="EXACTLY one of: Easy, Medium, Hard. "
+                                        "Not Low/High — that is the project-level scale.")
     required_skills: list[SkillReq] = Field(default_factory=list)
     depends_on: list[str] = Field(default_factory=list, description="refs of blocking tasks")
     phase: str = Field(default="", description="e.g. Discovery, Build, QA, Launch")
@@ -225,7 +262,8 @@ def _enrich(plan: ProposedPlan, staff: bool = True, start_override: str | None =
         tasks_out.append({
             "ref": t.ref, "task_name": t.task_name, "description": t.description,
             "acceptance_criteria": t.acceptance_criteria, "subtasks": t.subtasks,
-            "priority": t.priority, "complexity": t.complexity, "phase": t.phase,
+            "priority": db_priority(t.priority), "complexity": db_complexity(t.complexity),
+            "phase": t.phase,
             "module": t.module or None, "feature": t.feature or None,
             "required_skills": [s.model_dump() for s in t.required_skills],
             "depends_on": t.depends_on, "start_week": t.start_week,
@@ -658,11 +696,9 @@ def _approve_tasks(p: dict, username: str) -> dict:
 
     ref_to_id, assigned, skipped = {}, [], []
     for t in data["tasks"]:
-        desc = t["description"]
+        desc = t.get("description") or ""
         if t.get("acceptance_criteria"):
             desc += "\n\nAcceptance criteria:\n" + "\n".join(f"- [ ] {c}" for c in t["acceptance_criteria"])
-        if t.get("subtasks"):
-            desc += "\n\nSubtasks:\n" + "\n".join(f"- {s}" for s in t["subtasks"])
         if t.get("phase"):
             desc += f"\n\nPhase: {t['phase']}"
         vec = to_pgvector(embed(" | ".join(filter(None, [t["task_name"], t["description"],
@@ -673,10 +709,17 @@ def _approve_tasks(p: dict, username: str) -> dict:
                                      embedding, created_by, module, feature, sprint_no)
                    VALUES (%s,%s,%s,%s,'Todo',%s,%s,%s,%s,%s::vector,%s,%s,%s,%s)
                    RETURNING task_id""",
-                (project_id, t["task_name"], desc, t["priority"], t["planned_start"],
-                 t["planned_end"], t["estimated_days"], t["complexity"], vec, username,
+                (project_id, t["task_name"], desc, db_priority(t.get("priority")),
+                 t["planned_start"], t["planned_end"], t["estimated_days"],
+                 db_complexity(t.get("complexity")), vec, username,
                  t.get("module"), t.get("feature"), t.get("sprint_no")))[0]["task_id"]
         ref_to_id[t["ref"]] = tid
+        if t.get("subtasks"):
+            try:
+                from . import plan_store
+                plan_store.import_subtasks(tid, t["subtasks"], username)
+            except Exception:
+                log.warning("could not store subtasks for task %s", tid, exc_info=True)
         for s in t.get("required_skills", []):
             row = q1("SELECT skill_id FROM skill WHERE lower(name)=lower(%s)", (s["name"],))
             sid = row["skill_id"] if row else q(
@@ -982,7 +1025,7 @@ def approve(proposal_id: int, username: str = "system") -> dict:
                                             status, start_date, end_date, created_by,
                                             project_manager_id)
                       VALUES (%s,%s,%s,%s,'Not Started',%s,%s,%s,%s) RETURNING project_id""",
-                   (data["project_name"], client_id, data["description"], data["priority"],
+                   (data["project_name"], client_id, data["description"], db_priority(data.get("priority")),
                     tl["start_date"], tl["end_date"], username, pm_id))[0]["project_id"]
     # link uploaded documents to the created project
     if data.get("documents"):
@@ -994,27 +1037,50 @@ def approve(proposal_id: int, username: str = "system") -> dict:
             pass
 
     ref_to_id, assigned, skipped = {}, [], []
+    subtasks_made = 0
+    # Read every field with .get(). A task regenerated by a section refresh, or added
+    # by coverage repair, can be missing a key the first draft always had — and a
+    # KeyError here used to abort AFTER the project row already existed, leaving a
+    # half-created project and a 500 the user could not interpret.
     for t in data["tasks"]:
-        desc = t["description"]
+        name = (t.get("task_name") or "Untitled task").strip()
+        desc = t.get("description") or ""
         if t.get("acceptance_criteria"):
             desc += "\n\nAcceptance criteria:\n" + "\n".join(f"- [ ] {c}" for c in t["acceptance_criteria"])
-        if t.get("subtasks"):
-            desc += "\n\nSubtasks:\n" + "\n".join(f"- {s}" for s in t["subtasks"])
+        # subtasks are NOT glued into the description any more — they become real
+        # checklist rows below, so the third level of Sprint → Task → Subtask
+        # survives approval as data you can tick off
         if t.get("phase"):
             desc += f"\n\nPhase: {t['phase']}"
 
-        vec = to_pgvector(embed(" | ".join(filter(None, [t["task_name"], t["description"],
-                                                         f"priority: {t['priority']}",
-                                                         f"complexity: {t['complexity']}"]))))
+        priority = db_priority(t.get("priority"))
+        complexity = db_complexity(t.get("complexity"))
+        try:
+            vec = to_pgvector(embed(" | ".join(filter(None, [
+                name, t.get("description") or "",
+                f"priority: {priority}", f"complexity: {complexity}"]))))
+        except Exception:
+            log.warning("embedding failed for %s — storing without one", t.get("ref"), exc_info=True)
+            vec = None
         tid = q("""INSERT INTO task (project_id, task_name, description, priority, status,
                                      planned_start, planned_end, estimated_days, complexity,
                                      embedding, created_by, module, feature, sprint_no)
                    VALUES (%s,%s,%s,%s,'Todo',%s,%s,%s,%s,%s::vector,%s,%s,%s,%s)
                    RETURNING task_id""",
-                (project_id, t["task_name"], desc, t["priority"], t["planned_start"],
-                 t["planned_end"], t["estimated_days"], t["complexity"], vec, username,
+                (project_id, name, desc, priority,
+                 t.get("planned_start") or tl.get("start_date"),
+                 t.get("planned_end") or tl.get("end_date"),
+                 float(t.get("estimated_days") or 1), complexity, vec, username,
                  t.get("module"), t.get("feature"), t.get("sprint_no")))[0]["task_id"]
-        ref_to_id[t["ref"]] = tid
+        if t.get("ref"):
+            ref_to_id[t["ref"]] = tid
+
+        if t.get("subtasks"):
+            try:
+                from . import plan_store
+                subtasks_made += plan_store.import_subtasks(tid, t["subtasks"], username)
+            except Exception:
+                log.warning("could not store subtasks for task %s", tid, exc_info=True)
 
         for s in t.get("required_skills", []):
             row = q1("SELECT skill_id FROM skill WHERE lower(name)=lower(%s)", (s["name"],))
@@ -1036,44 +1102,68 @@ def approve(proposal_id: int, username: str = "system") -> dict:
     # staffing — re-checked against live capacity at approval time
     for t in data["tasks"]:
         rec = t.get("recommended_assignee") or {}
-        tid = ref_to_id.get(t["ref"])
+        tid = ref_to_id.get(t.get("ref"))
+        nm = t.get("task_name") or "Untitled task"
         if not (tid and rec.get("employee_id")):
-            skipped.append({"task": t["task_name"], "reason": rec.get("note", "no recommendation")})
+            skipped.append({"task": nm, "reason": rec.get("note", "no recommendation")})
             continue
-        res = engine.assign_task(tid, rec["employee_id"])
+        try:
+            res = engine.assign_task(tid, rec["employee_id"])
+        except Exception as e:
+            log.warning("assignment failed for task %s: %s", tid, e)
+            res = {"error": str(e)}
         if res.get("assigned"):
-            assigned.append({"task_id": tid, "task_name": t["task_name"],
-                             "employee": rec["name"], "employee_id": rec["employee_id"]})
+            assigned.append({"task_id": tid, "task_name": nm,
+                             "employee": rec.get("name"), "employee_id": rec["employee_id"]})
         else:
-            skipped.append({"task": t["task_name"], "reason": res.get("error", "assignment failed")})
+            skipped.append({"task": nm, "reason": res.get("error", "assignment failed")})
+
+    # The project and its tasks now exist, so the proposal IS approved. Record that
+    # first — everything below is a nice-to-have, and a failure in it must never
+    # leave a live project behind a proposal that still says "Pending Approval".
+    q("""UPDATE project_proposal SET status='Approved', project_id=%s, decided_by=%s,
+             decided_at=now(), updated_at=now() WHERE proposal_id=%s RETURNING proposal_id""",
+      (project_id, username, proposal_id))
+
+    thread_id = None
+    try:
+        q("""INSERT INTO audit_log (username, action, table_name, record_id, details)
+             VALUES (%s,'insert','project',%s,CAST(%s AS jsonb)) RETURNING audit_id""",
+          (username, project_id, json.dumps({"from_proposal": proposal_id,
+                                             "approved_plan_version": p["version"]})))
+    except Exception as e:
+        log.warning("audit log failed: %s", e)
 
     # project thread + plan as summary v1
-    thread_id = project_summary.get_thread(project_id)
-    markdown = to_markdown(data, approved_by=username)
     try:
+        thread_id = project_summary.get_thread(project_id)
+        markdown = to_markdown(data, approved_by=username)
         q("""INSERT INTO project_ai_summary (project_id, thread_id, version,
                                              summary_content, generated_by)
              VALUES (%s,%s,1,%s,%s) RETURNING summary_id""",
           (project_id, thread_id, markdown, username))
-        memory.touch_thread(thread_id, username, f"Delivery plan — {data['project_name']}")
+        memory.touch_thread(thread_id, username, f"Delivery plan — {data.get('project_name')}")
         memory.add_message(thread_id, "user", p["prompt"])
         memory.add_message(thread_id, "assistant", markdown,
                            meta={"kind": "approved_plan", "proposal_id": proposal_id,
                                  "project_id": project_id, "version": p["version"]})
-    except Exception as e:
-        log.warning("thread/summary logging failed: %s", e)
+    except Exception:
+        log.warning("thread/summary logging failed for project %s", project_id, exc_info=True)
 
-    q("""UPDATE project_proposal SET status='Approved', project_id=%s, decided_by=%s,
-             decided_at=now(), updated_at=now() WHERE proposal_id=%s RETURNING proposal_id""",
-      (project_id, username, proposal_id))
-    q("""INSERT INTO audit_log (username, action, table_name, record_id, details)
-         VALUES (%s,'insert','project',%s,CAST(%s AS jsonb)) RETURNING audit_id""",
-      (username, project_id, json.dumps({"from_proposal": proposal_id,
-                                         "approved_plan_version": p["version"]})))
+    # The whole plan lands on the project — all nine sections, not just the tasks.
+    # Same write path a person's form uses, and inside its own try/except: storing
+    # the plan is not worth failing an approval over.
+    stored = {}
+    try:
+        from . import plan_store
+        stored = plan_store.persist(project_id, data, username, source="ai")
+    except Exception:
+        log.warning("could not store the plan for project %s", project_id, exc_info=True)
+
     try:
         from .webhooks import safe_notify
         safe_notify("project.generated", {"project_id": project_id,
-                                          "project_name": data["project_name"],
+                                          "project_name": data.get("project_name"),
                                           "from_proposal": proposal_id})
     except Exception:
         pass
@@ -1082,7 +1172,9 @@ def approve(proposal_id: int, username: str = "system") -> dict:
     return {"proposal_id": proposal_id, "status": "Approved", "project_id": project_id,
             "thread_id": thread_id, "tasks_created": len(ref_to_id),
             "assigned": assigned, "not_assigned": skipped,
-            "dependencies": sum(len(t.get("depends_on", [])) for t in data["tasks"])}
+            "dependencies": sum(len(t.get("depends_on", [])) for t in data["tasks"]),
+            "subtasks_created": subtasks_made,
+            "plan_stored": stored}
 
 
 # ============================== reads ==============================
@@ -1148,26 +1240,29 @@ def _notify(username: str, kind: str, title: str, body: str, link: str):
 
 
 def to_markdown(data: dict, approved_by: str = "") -> str:
-    t = data["totals"]; tl = data["timeline"]
-    out = [f"# {data['project_name']}", "",
-           data["description"], "",
-           f"**Window:** {tl['start_date']} → {tl['end_date']} ({tl['weeks']} weeks)  ",
-           f"**Scope:** {t['tasks']} tasks · **{t['person_days']} person-days**  ",
-           f"**Estimates:** {t['grounded_estimates']}/{t['tasks']} grounded in completed work  ",
-           f"**Staffing:** {t['staffed_tasks']}/{t['tasks']} tasks across {t['people_involved']} people"]
+    # every lookup is .get(): this is display text, and a missing key here used to
+    # take the whole approval down with it
+    t = data.get("totals") or {}; tl = data.get("timeline") or {}
+    out = [f"# {data.get('project_name', 'Untitled project')}", "",
+           data.get("description") or "", "",
+           f"**Window:** {tl.get('start_date')} → {tl.get('end_date')} ({tl.get('weeks')} weeks)  ",
+           f"**Scope:** {t.get('tasks', 0)} tasks · **{t.get('person_days', 0)} person-days**  ",
+           f"**Estimates:** {t.get('grounded_estimates', 0)}/{t.get('tasks', 0)} grounded in completed work  ",
+           f"**Staffing:** {t.get('staffed_tasks', 0)}/{t.get('tasks', 0)} tasks "
+           f"across {t.get('people_involved', 0)} people"]
     if approved_by:
         out.append(f"  \n*Approved by {approved_by} on {date.today()}*")
     out += ["", "## Objectives", ""] + [f"- {o}" for o in data.get("objectives", [])]
     out += ["", "## Milestones", "", "| Milestone | Week | Date | Deliverables |", "|---|---|---|---|"]
     for m in data.get("milestones", []):
-        out.append(f"| {m['name']} | {m['week']} | {m.get('date','')} | "
-                   f"{', '.join(m.get('deliverables', []))} |")
+        out.append(f"| {m.get('name','')} | {m.get('week','')} | {m.get('date','')} | "
+                   f"{', '.join(str(d) for d in m.get('deliverables', []))} |")
     out += ["", "## Tasks", "", "| Ref | Task | Phase | Complexity | Est. | Owner | Depends on |",
             "|---|---|---|---|---|---|---|"]
-    for x_ in data["tasks"]:
+    for x_ in data.get("tasks", []):
         rec = x_.get("recommended_assignee") or {}
-        out.append(f"| {x_['ref']} | {x_['task_name']} | {x_.get('phase','')} | "
-                   f"{x_['complexity']} | {x_['estimated_days']}d | "
+        out.append(f"| {x_.get('ref','')} | {x_.get('task_name','')} | {x_.get('phase','')} | "
+                   f"{x_.get('complexity','')} | {x_.get('estimated_days', 0)}d | "
                    f"{rec.get('name') or '—'} | {', '.join(x_.get('depends_on', [])) or '—'} |")
     if data.get("risks"):
         out += ["", "## Risks", ""] + [f"- {r}" for r in data["risks"]]
