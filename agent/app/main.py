@@ -1126,12 +1126,19 @@ def last_sql():
 def langfuse_status():
     """Diagnose the Langfuse connection: SDK installed? env set? server reachable?"""
     import os
+    on = os.getenv("LANGFUSE_ENABLED", "true").lower() == "true"
     status = {
-        "enabled": os.getenv("LANGFUSE_ENABLED", "true"),
+        "enabled": on,
         "base_url": os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST"),
         "public_key_set": bool(os.getenv("LANGFUSE_PUBLIC_KEY")),
         "secret_key_set": bool(os.getenv("LANGFUSE_SECRET_KEY")),
     }
+    if not on:
+        # Probing a server we were told not to use produces a connection error
+        # that reads like a fault. It is not one — say so plainly.
+        status["note"] = ("tracing is switched off (LANGFUSE_ENABLED=false). "
+                          "Start with ./start.sh to turn it back on.")
+        return status
     try:
         import langfuse
         status["sdk_installed"] = True
@@ -1154,6 +1161,10 @@ def langfuse_status():
 @app.post("/debug/langfuse-test", tags=["Debug"])
 def langfuse_test():
     """Create a test trace directly — if this shows up in Langfuse, the pipeline works."""
+    import os
+    if os.getenv("LANGFUSE_ENABLED", "true").lower() != "true":
+        raise HTTPException(409, "Tracing is switched off (LANGFUSE_ENABLED=false) — "
+                                 "nothing was sent. Restart with ./start.sh to enable it.")
     try:
         from langfuse import get_client
         client = get_client()

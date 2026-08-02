@@ -1,18 +1,44 @@
 #!/bin/bash
 # IDC-POC — start the full stack (database → agent → ui → monitoring)
 #
-# Usage: ./start.sh            normal start
-#        ./start.sh --build    rebuild images first (after requirements/UI changes)
+# Usage: ./start.sh [flags]
+#
+#   --build          rebuild images first (after requirements/UI changes)
+#   --no-langfuse    skip the monitoring stack AND turn tracing off in the agent
+#   --no-seed        don't load demo data
+#   --no-embed       don't generate embeddings
+#   --help           this message
 #
 # Env overrides:
 #   ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_EMAIL   super admin (default admin/admin)
-#   SKIP_SEED=1     don't load demo data
-#   SKIP_EMBED=1    don't generate embeddings
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BUILD=""
-[ "$1" = "--build" ] && BUILD="--build"
+LANGFUSE=1
 FAILED=0
+
+# Flags in any order. Single-dash spellings are accepted too — "-no-langfuse" is
+# what fingers type, and refusing it teaches nobody anything.
+for arg in "$@"; do
+  case "$arg" in
+    --build|-build)             BUILD="--build" ;;
+    --no-langfuse|-no-langfuse) LANGFUSE=0 ;;
+    --no-seed|-no-seed)         SKIP_SEED=1 ;;
+    --no-embed|-no-embed)       SKIP_EMBED=1 ;;
+    --help|-h)                  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *)  echo "❌ unknown flag: $arg"; echo "   try: ./start.sh --help"; exit 1 ;;
+  esac
+done
+
+# Tell the AGENT, not just docker. Without this the agent still builds a Langfuse
+# callback on every LLM call and waits on a host that is not there — the request
+# succeeds, but it pays for the timeout first.
+if [ "$LANGFUSE" = "0" ]; then
+  export LANGFUSE_ENABLED=false
+  echo "▶ Langfuse disabled — monitoring stack skipped, tracing off in the agent"
+else
+  export LANGFUSE_ENABLED=true
+fi
 
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
@@ -81,7 +107,7 @@ echo "▶ [3/7] demo data"
 EMPLOYEES=$(docker exec idc_poc_db psql -U "$PGUSER_" -d "$PGDB_" \
             -tAc "SELECT count(*) FROM employee" 2>/dev/null | tr -d '[:space:]')
 if [ "${SKIP_SEED:-0}" = "1" ]; then
-  echo "  skipped (SKIP_SEED=1)"
+  echo "  skipped (--no-seed)"
 elif [ "${EMPLOYEES:-0}" -gt 0 ] 2>/dev/null; then
   echo "  already present ($EMPLOYEES employees) — skipped"
 else
@@ -123,7 +149,7 @@ echo "▶ [7/7] embeddings (AI estimates + knowledge search)"
 PENDING=$(docker exec idc_poc_db psql -U "$PGUSER_" -d "$PGDB_" \
           -tAc "SELECT count(*) FROM task WHERE embedding IS NULL AND delete_status=FALSE" 2>/dev/null | tr -d '[:space:]')
 if [ "${SKIP_EMBED:-0}" = "1" ]; then
-  echo "  skipped (SKIP_EMBED=1)"
+  echo "  skipped (--no-embed)"
 elif [ "${PENDING:-0}" -eq 0 ] 2>/dev/null; then
   echo "  already generated — skipped"
 else
@@ -140,16 +166,27 @@ echo ""
 echo "▶ data summary"
 docker exec idc_poc_api python -m seed.summary 2>/dev/null | head -20
 
-start_service "agent"                     agent
-start_service "ui"                        ui
-start_service "monitoring (langfuse)"     monitoring
+start_service "agent" agent
+start_service "ui"    ui
+
+if [ "$LANGFUSE" = "1" ]; then
+  start_service "monitoring (langfuse)" monitoring
+else
+  echo ""
+  echo "▶ monitoring (langfuse) — skipped (--no-langfuse)"
+fi
 
 echo ""
 echo "──────────────── containers ────────────────"
 docker ps --format "table {{.Names}}\t{{.Status}}" | grep -E "NAMES|idc|langfuse"
 
+# Only check what we actually asked for — reporting langfuse as "NOT running"
+# when you told it not to run is noise, not a warning.
+EXPECTED="idc_poc_db idc_poc_api idc_poc_agent idc_poc_ui"
+[ "$LANGFUSE" = "1" ] && EXPECTED="$EXPECTED langfuse_db idc_langfuse"
+
 echo ""
-for c in idc_poc_db idc_poc_api idc_poc_agent idc_poc_ui langfuse_db idc_langfuse; do
+for c in $EXPECTED; do
   if [ -z "$(docker ps -q -f name=^${c}$)" ]; then
     echo "  ❌ $c is NOT running   → docker logs $c --tail 30"
     FAILED=1
@@ -163,11 +200,20 @@ else
   echo "⚠️  Some steps failed (see above). URLs for what is running:"
 fi
 echo "   UI        → http://localhost:3000            (public via tunnel)"
+[ "$LANGFUSE" = "1" ] && \
 echo "   Langfuse  → http://localhost:3001            (public via tunnel)"
 echo "   API docs  → http://localhost:18000/docs      (loopback only)"
 echo "   Agent     → http://localhost:18001/docs      (loopback only)"
 echo "   Postgres  → psql -h 127.0.0.1 -p 15432 -U ${PGUSER_} ${PGDB_}"
 echo ""
 echo "🔑 App login:       ${ADMIN_USERNAME} / ${ADMIN_PASSWORD}   (Super Admin)"
-echo "🔑 Langfuse login:  admin@idcpoc.com / idc-poc-admin"
-echo "   Change these passwords after first login."
+if [ "$LANGFUSE" = "1" ]; then
+  echo "🔑 Langfuse login:  admin@idcpoc.com / idc-poc-admin"
+  echo "   Change these passwords after first login."
+else
+  echo "   Change this password after first login."
+  echo ""
+  echo "ℹ️  Tracing is off for this run only. Starting the agent by hand later"
+  echo "   (docker compose up -d in agent/) turns it back on — re-run"
+  echo "   ./start.sh --no-langfuse, or export LANGFUSE_ENABLED=false first."
+fi
