@@ -6386,10 +6386,15 @@ if(token()){
 .ai-fab:hover{transform:scale(1.07) translateY(-2px)}
 .ai-fab svg{width:23px;height:23px;stroke-width:1.8}
 .ai-fab .on{position:absolute;top:2px;right:2px;width:13px;height:13px;border-radius:50%;background:var(--success);border:2.5px solid var(--bg)}
-.ai-wrap{position:fixed;inset:0;z-index:80;display:none;background:rgba(15,23,42,.42);backdrop-filter:blur(4px)}
+.ai-wrap{position:fixed;inset:0;z-index:80;display:none;pointer-events:none;
+  background:transparent;transition:background 180ms}
+/* fullscreen IS modal — the scrim earns its place there */
+.ai-wrap.dim{pointer-events:auto;background:rgba(15,23,42,.42);backdrop-filter:blur(4px)}
+.ai-shell{pointer-events:auto}
 .ai-wrap.open{display:block}
 .ai-shell{position:absolute;right:20px;bottom:20px;top:auto;width:min(390px,94vw);height:min(560px,82vh);
-  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-xl);box-shadow:var(--sh-4);
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-xl);
+  box-shadow:0 18px 50px rgba(15,23,42,.20), 0 2px 8px rgba(15,23,42,.10);
   display:flex;flex-direction:column;overflow:hidden;transition:all var(--t)}
 .ai-shell.full{inset:24px;width:auto;height:auto;right:24px;bottom:24px}
 .ai-head{display:flex;align-items:center;gap:9px;padding:9px 13px;border-bottom:1px solid var(--border);flex:none}
@@ -6517,6 +6522,7 @@ const aiDebug = ()=> localStorage.getItem('idc_debug')==='1';
 function openAI(full){
   $('#ai-wrap').classList.add('open');
   if(full) $('#ai-shell').classList.add('full');
+  aiDim();
   if(!$('#ai-msgs').children.length) aiGreet();
   aiSuggest();
   $('#ai-text').focus();
@@ -6524,9 +6530,16 @@ function openAI(full){
 function closeAI(){ $('#ai-wrap').classList.remove('open'); if(S.view==='copilot') go('dashboard'); }
 $('#ai-fab').onclick = ()=> openAI();
 $('#ai-close').onclick = closeAI;
+// only the fullscreen scrim is clickable, so this only ever fires when modal
 $('#ai-wrap').onclick = e => { if(e.target.id === 'ai-wrap') closeAI(); };
-$('#ai-full').onclick = ()=> $('#ai-shell').classList.toggle('full');
-$('#ai-art').onclick = ()=>{ $('#ai-shell').classList.add('full'); $('#ai-artifacts').classList.toggle('show'); renderArtifacts(); };
+/* Only fullscreen dims the app. Docked, you can read and click straight past the
+   panel — which is the point of asking a question about what is on screen. */
+function aiDim(){
+  $('#ai-wrap').classList.toggle('dim', $('#ai-shell').classList.contains('full'));
+}
+$('#ai-full').onclick = ()=>{ $('#ai-shell').classList.toggle('full'); aiDim(); };
+$('#ai-art').onclick = ()=>{ $('#ai-shell').classList.add('full'); aiDim();
+  $('#ai-artifacts').classList.toggle('show'); renderArtifacts(); };
 $('#ai-dbg').onclick = ()=>{
   const on = $('#ai-dbg').classList.toggle('on');
   localStorage.setItem('idc_debug', on?'1':'0');
@@ -6540,7 +6553,7 @@ $('#ai-dbg').onclick = ()=>{
 if(aiDebug()) $('#ai-dbg').classList.add('on');
 $('#ai-new').onclick = ()=>{ localStorage.removeItem('idc_thread'); $('#ai-msgs').innerHTML=''; aiArtifacts=[]; aiGreet(); aiSuggest(); };
 $('#ai-hist').onclick = async ()=>{
-  $('#ai-shell').classList.add('full');
+  $('#ai-shell').classList.add('full'); aiDim();
   const side = $('#ai-threads');
   side.style.display = side.style.display === 'none' ? 'block' : 'block';
   side.innerHTML = '<div class="h">Conversations</div><div class="sk" style="height:60px"></div>';
