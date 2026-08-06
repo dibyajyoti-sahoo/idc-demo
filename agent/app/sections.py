@@ -156,6 +156,90 @@ def _context(data: dict, extra: str = "") -> str:
             + extra)
 
 
+
+# ============================== should we do it? ==============================
+# A change request is not automatically a good idea. "Drop QA", "make it 4 weeks
+# instead of 12", "give the security work to the intern" are all things a plan
+# should argue with once — briefly — before doing them.
+#
+# So every request is judged first. If it would damage the plan, nothing is
+# regenerated: the reason comes back instead, and the user decides. Say yes and it
+# is applied exactly as asked. The plan is advisory, not in charge.
+
+class ChangeReview(BaseModel):
+    verdict: str = Field(description="ok | risky | harmful")
+    reason: str = Field(default="", description="ONE short sentence, plain words, "
+                                                "max 20 words. Why this is a bad idea.")
+    consequence: str = Field(default="", description="what it costs or breaks, one short line")
+    alternative: str = Field(default="", description="a better way to get what they want, "
+                                                     "one short line — omit if there isn't one")
+
+
+REVIEW_SYSTEM = """You review change requests on a delivery plan and decide whether to
+push back BEFORE the change is made.
+
+Return verdict:
+  ok       — reasonable. Most requests are ok. Preference, scope, wording, naming,
+             reordering, adding detail, swapping a technology for a comparable one.
+  risky    — it can be done but has a real cost the user may not have seen:
+             a date that no longer fits the work, removing a buffer, one person
+             taking on more than they can hold.
+  harmful  — it would make the plan wrong or undeliverable: removing testing or
+             security work entirely, a deadline that cannot fit the scope at any
+             headcount, breaking a dependency so work is sequenced impossibly,
+             assigning someone who is unavailable or unqualified, dropping something
+             the brief says is mandatory (compliance, audit, accessibility).
+
+Be sparing. Pushing back on a reasonable request is worse than letting a small
+mistake through — the user knows their business and you do not. If you are unsure,
+it is ok.
+
+reason: ONE sentence, under 20 words, plain language, no jargon. Say WHY, not what.
+  good: "Two weeks is not enough for 21 features — even 10 engineers need six."
+  good: "Removing QA means nothing is tested before it reaches the client."
+  bad:  "This change may have implications for the delivery timeline."
+
+consequence: one short line on what actually breaks.
+alternative: one short line on a better way — only if a real one exists."""
+
+
+def review_change(data: dict, key: str, feedback: str, username: str = "system",
+                  meter=None) -> dict:
+    """Judge a change request. Returns {verdict, reason, consequence, alternative}."""
+    if not (feedback or "").strip():
+        return {"verdict": "ok"}
+
+    totals = data.get("totals") or {}
+    tl = data.get("timeline") or {}
+    bp = data.get("blueprint") or {}
+    facts = (
+        f"SECTION BEING CHANGED: {SECTIONS.get(key, {}).get('label', key)}\n"
+        f"Timeline: {tl.get('start_date')} → {tl.get('end_date')} ({tl.get('weeks')} weeks)\n"
+        f"Scope: {totals.get('tasks', 0)} tasks · {totals.get('person_days', 0)} person-days · "
+        f"{(bp.get('totals') or {}).get('features', 0)} features\n"
+        f"Team: {totals.get('people_involved', 0)} people · "
+        f"{totals.get('staffed_tasks', 0)}/{totals.get('tasks', 0)} tasks staffed\n"
+        f"Complexity: {data.get('complexity')} · Type: {data.get('project_type')}\n"
+    )
+    cfg = {"run_name": "change-review", "tags": ["change-review"],
+           "metadata": {"langfuse_user_id": username}}
+    if meter is not None:
+        cfg["callbacks"] = [meter]
+    try:
+        out = _llm(0.1).with_structured_output(ChangeReview).invoke(
+            [{"role": "system", "content": REVIEW_SYSTEM},
+             {"role": "user", "content": f"{facts}\nTHE REQUEST:\n{feedback}"}],
+            config=cfg)
+        v = out.model_dump()
+        if v.get("verdict") not in ("ok", "risky", "harmful"):
+            v["verdict"] = "ok"
+        return v
+    except Exception:
+        # a failed review must never block a change the user asked for
+        log.warning("change review failed — allowing the change", exc_info=True)
+        return {"verdict": "ok"}
+
+
 # ============================== regeneration ==============================
 def regenerate(data: dict, key: str, feedback: str, username: str = "system",
                meter=None) -> dict:

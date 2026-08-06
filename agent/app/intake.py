@@ -36,7 +36,13 @@ class Question(BaseModel):
     id: str = Field(description="one of: objective, scope, features, timeline, technology, "
                                 "team, constraints, dependencies")
     question: str = Field(description="the question to ask, in plain language")
-    kind: str = Field(default="text", description="choice | text | date | multi")
+    kind: str = Field(default="text",
+                      description="choice | text | date | daterange | multi. "
+                                  "Use daterange ONLY when you need a deadline AND a "
+                                  "release date — it renders two date boxes.")
+    fields: list[str] = Field(default_factory=list,
+                              description="for daterange: which dates, e.g. "
+                                          "['end_date','release_date']")
     options: list[str] = Field(default_factory=list,
                                description="3-6 selectable answers when kind is choice/multi")
     why: str = Field(default="", description="one short line on why this matters for the plan")
@@ -63,6 +69,13 @@ Rules:
 - ready_to_plan = true ONLY if objective, scope and timeline are known, and at least
   one of features/technology is known. Otherwise false.
 - Ask at most 4 questions, highest-value first. Never re-ask something already answered.
+- DATES ALREADY GIVEN are listed under "DATES ALREADY ON THE FORM". Treat the timeline
+  topic as COVERED if a start date is there. Never ask for a date you were given.
+  If a start date is present but the deadline AND release date are both missing, ask
+  ONE question with kind="daterange" and fields=["end_date","release_date"] — not two
+  separate questions, and not a single date box for two different dates.
+  If only one of them is missing, ask for that one with kind="date" and
+  fields=["end_date"] or ["release_date"].
 - Prefer kind="choice" with 3-6 concrete options so the user can click instead of type.
   Use kind="date" for dates, "multi" when several answers are valid, "text" only when
   free-form is genuinely needed.
@@ -75,10 +88,25 @@ def _llm(temp: float = 0.2):
     return ChatOpenAI(model=OPENAI_MODEL, temperature=temp)
 
 
+DATE_FIELDS = ("start_date", "end_date", "release_date")
+DATE_LABEL = {"start_date": "start date", "end_date": "deadline",
+              "release_date": "release date"}
+
+
 def assess(brief: str, answers: dict | None = None, documents: str = "",
-           username: str = "system") -> dict:
-    """Is the brief good enough to plan? If not, what should we ask next?"""
+           username: str = "system", dates: dict | None = None) -> dict:
+    """Is the brief good enough to plan? If not, what should we ask next?
+
+    `dates` is whatever the AI Delivery Plan form already collected. Asking someone
+    for a date they typed into the form two seconds earlier is the fastest way to
+    make an intake feel stupid, so those questions are removed deterministically
+    afterwards rather than left to the model's judgement.
+    """
+    dates = {k: v for k, v in (dates or {}).items() if k in DATE_FIELDS and v}
     parts = [f"PROJECT BRIEF:\n{brief}"]
+    if dates:
+        parts.append("DATES ALREADY ON THE FORM (do not ask for these again):\n"
+                     + "\n".join(f"- {DATE_LABEL[k]}: {v}" for k, v in dates.items()))
     if answers:
         parts.append("ANSWERS ALREADY GIVEN:\n"
                      + "\n".join(f"- {k}: {v}" for k, v in answers.items() if v))
@@ -91,9 +119,58 @@ def assess(brief: str, answers: dict | None = None, documents: str = "",
                 "metadata": {"langfuse_user_id": username}})
 
     data = out.model_dump()
+    data["questions"] = _prune_date_questions(data.get("questions") or [], dates)
+    if dates.get("start_date") and "timeline" not in (data.get("covered") or []):
+        data.setdefault("covered", []).append("timeline")
+        data["missing"] = [m for m in (data.get("missing") or []) if m != "timeline"]
+    if not data["questions"]:
+        data["ready_to_plan"] = True
     data["topics"] = [{"id": t, "label": l} for t, l in REQUIRED_TOPICS]
-    data["completeness_pct"] = round(100 * len(out.covered) / max(len(REQUIRED_TOPICS), 1))
+    data["completeness_pct"] = round(
+        100 * len(data.get("covered") or []) / max(len(REQUIRED_TOPICS), 1))
+    data["dates_known"] = dates
     return data
+
+
+def _prune_date_questions(questions: list[dict], dates: dict) -> list[dict]:
+    """Ask for exactly the dates that are missing — once, in one question.
+
+    The model is told the rule but forgets it, and re-asking a date the user typed
+    two seconds ago is the most visible way an intake can look broken. So this is
+    enforced here rather than left to judgement:
+
+      * every date already on the form is never asked for again
+      * whatever is missing is collapsed into ONE question — two missing dates get
+        one `daterange` with two boxes, not two questions and not a single box
+        asking for both
+      * a second date question from the model is dropped
+    """
+    missing = [f for f in DATE_FIELDS if not dates.get(f)]
+    out, asked_dates = [], False
+
+    for qd in questions:
+        kind = (qd.get("kind") or "text").lower()
+        is_date_q = kind in ("date", "daterange") or qd.get("id") == "timeline"
+
+        if not is_date_q:
+            out.append(qd)
+            continue
+        if not missing or asked_dates:
+            continue                      # nothing left to ask, or already asked
+
+        asked_dates = True
+        names = [DATE_LABEL[f] for f in missing]
+        labels = names[0] if len(names) == 1 else \
+            ", ".join(names[:-1]) + " and " + names[-1]
+        out.append({**qd,
+                    "id": "timeline",
+                    "fields": missing,
+                    "kind": "daterange" if len(missing) > 1 else "date",
+                    "options": [],
+                    "question": f"What is the {labels}?",
+                    "why": qd.get("why") or
+                           "We need this to size milestones and sequence the work."})
+    return out
 
 
 # ----------------------------------------------------------- timeline logic ----
@@ -196,4 +273,90 @@ def validate_timeline(start_date=None, end_date=None, release_date=None,
         "sprints": max(1, wd // max(sprint_days * 5 // 7, 1)) if wd else None,
         "issues": issues, "warnings": warnings, "notes": notes,
         "missing": [k for k, v in (("end_date", e), ("release_date", r)) if not v],
+    }
+
+
+# ------------------------------------------------------- feasibility ----
+UTILISATION = 0.8          # nobody delivers 5 productive days in a 5-day week
+
+
+def feasibility(blueprint: dict, start_date=None, end_date=None, release_date=None,
+                team_size: int = 0, avg_days_per_feature: float = 4.0) -> dict:
+    """Does the scope fit the window with the people available?
+
+    Called after the blueprint (we know the features) and before the proposal, so
+    the answer arrives while the dates can still be changed cheaply.
+
+    Three outcomes:
+      fits          — go ahead
+      need_team     — it could fit, but only with more people; ask how many
+      cut_or_extend — it does not fit even with the headcount offered; show what
+                      WOULD fit, and offer to phase the rest or move the date
+    """
+    s = _parse(start_date) or date.today()
+    deadline = _parse(release_date) or _parse(end_date)
+    bp = blueprint or {}
+    features = (bp.get("totals") or {}).get("features") or sum(
+        len(m.get("features") or []) for m in bp.get("modules") or [])
+    complexity = str(bp.get("complexity") or "Medium").lower()
+
+    # rough sizing: features × effort per feature, scaled by project complexity
+    weight = {"low": 0.75, "medium": 1.0, "high": 1.35, "enterprise": 1.7}.get(complexity, 1.0)
+    work_days = round(max(1, features) * avg_days_per_feature * weight, 1)
+
+    if not deadline:
+        return {"verdict": "fits", "reason": "no deadline given — nothing to check against",
+                "features": features, "person_days_needed": work_days}
+
+    wd = working_days(s, deadline)
+    if wd <= 0:
+        return {"verdict": "cut_or_extend", "features": features,
+                "person_days_needed": work_days, "working_days": 0,
+                "reason": "the deadline is on or before the start date"}
+
+    def capacity(n: int) -> float:
+        return round(n * wd * UTILISATION, 1)
+
+    need_people = max(1, int(-(-work_days // (wd * UTILISATION))))   # ceiling
+
+    if team_size <= 0:
+        # nobody has said how many people yet
+        if need_people <= 3:
+            return {"verdict": "fits", "features": features, "working_days": wd,
+                    "person_days_needed": work_days, "people_needed": need_people,
+                    "reason": f"about {need_people} engineer(s) over {wd} working days"}
+        return {"verdict": "need_team", "features": features, "working_days": wd,
+                "person_days_needed": work_days, "people_needed": need_people,
+                "reason": f"{features} features is roughly {work_days} person-days. "
+                          f"In {wd} working days that needs about {need_people} engineers."}
+
+    cap = capacity(team_size)
+    if cap >= work_days:
+        return {"verdict": "fits", "features": features, "working_days": wd,
+                "person_days_needed": work_days, "team_size": team_size,
+                "capacity": cap, "people_needed": need_people,
+                "reason": f"{team_size} engineers give {cap} person-days — enough for {work_days}"}
+
+    # does not fit: work out what DOES, and by how much the date would have to move
+    fits_features = max(1, int(cap // (avg_days_per_feature * weight)))
+    extra_days_needed = round(work_days - cap, 1)
+    weeks_more = round(extra_days_needed / max(1, team_size * 5 * UTILISATION), 1)
+
+    return {
+        "verdict": "cut_or_extend",
+        "features": features, "working_days": wd, "team_size": team_size,
+        "capacity": cap, "person_days_needed": work_days,
+        "people_needed": need_people,
+        "fits_features": min(fits_features, features),
+        "shortfall_person_days": extra_days_needed,
+        "options": {
+            "phase_it": f"Deliver about {min(fits_features, features)} of {features} features "
+                        f"by {deadline}, and plan the rest as a second phase.",
+            "extend": f"Move the date out by about {weeks_more} week(s) to fit all "
+                      f"{features} features with {team_size} engineers.",
+            "add_people": f"Keep the date and raise the team to about {need_people} "
+                          f"engineers ({need_people - team_size} more).",
+        },
+        "reason": f"{features} features need about {work_days} person-days, but "
+                  f"{team_size} engineers over {wd} working days give only {cap}.",
     }

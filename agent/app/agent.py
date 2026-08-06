@@ -38,6 +38,7 @@ from .tools import (
     bulk_assign_tasks,
     bulk_update_tasks,
     employee_capacity,
+    employee_profile,
     estimate_task_time,
     generate_project_summary,
     hold_proposal,
@@ -267,7 +268,7 @@ KNOWLEDGE_AGENT = {
         "with similarity). Be honest when matches are weak — do not overstate. Short answer, "
         "then a small table."
     ),
-    "tools": [search_knowledge, search_similar_work, who_knows_about],
+    "tools": [search_knowledge, search_similar_work, who_knows_about, employee_profile],
     "skills": SKILLS,
 }
 

@@ -48,8 +48,23 @@ SOURCES = ("ai", "human")
 
 
 # ============================== schema ==============================
-def ensure_tables():
-    """Idempotent. Follows the existing per-module pattern — no migration step."""
+_READY = False
+
+
+def ensure_tables(force: bool = False):
+    """Create the plan tables. Runs ONCE per process.
+
+    This used to run on every call. Idempotent is not the same as free: two of the
+    statements below are `ALTER TABLE task ADD COLUMN`, which takes an ACCESS
+    EXCLUSIVE lock on the busiest table in the system. Issuing that on every read
+    puts writers — and the chat agent's SQL tools — behind a lock queue.
+
+    `main.py` calls this at startup, so by the time a request arrives it is a
+    no-op boolean check.
+    """
+    global _READY
+    if _READY and not force:
+        return
 
     # ---- documents: one current row per (project, section), older kept ----
     x("""CREATE TABLE IF NOT EXISTS project_plan (
@@ -182,6 +197,8 @@ def ensure_tables():
       "REFERENCES project_module(module_id) ON DELETE SET NULL")
     x("ALTER TABLE task ADD COLUMN IF NOT EXISTS feature_id INTEGER "
       "REFERENCES project_feature(feature_id) ON DELETE SET NULL")
+
+    _READY = True
 
 
 # ============================== shared write path ==============================

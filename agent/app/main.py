@@ -21,8 +21,9 @@ async def lifespan(app: FastAPI):
     memory.ensure_tables()          # chat threads + rolling summary + audit
     project_summary.ensure_tables()  # project-scoped AI thread + versioned summaries
     proposal.ensure_tables()         # proposal + revision history (approval workflow)
-    from . import documents
+    from . import documents, plan_store
     documents.ensure_tables()        # uploaded PRD/BRD/SRS text
+    plan_store.ensure_tables()       # plan tables — once, at boot, not per request
     schema_catalog.sync_metadata()  # populate/refresh table_metadata (schemas + tags)
     # Async checkpointer → agent.ainvoke can run parallel tool calls / sub-agents
     async with AsyncPostgresSaver.from_conn_string(DATABASE_URL) as checkpointer:
@@ -461,6 +462,19 @@ class IntakeIn(BaseModel):
     answers: dict | None = None
     document_ids: list[int] | None = None
     username: str = "system"
+    # whatever the AI Delivery Plan form already collected — so the intake never
+    # asks for a date the user typed in two seconds ago
+    start_date: str | None = None
+    end_date: str | None = None
+    release_date: str | None = None
+
+
+class FeasibilityIn(BaseModel):
+    blueprint: dict = {}
+    start_date: str | None = None
+    end_date: str | None = None
+    release_date: str | None = None
+    team_size: int = 0
 
 
 class TimelineIn(BaseModel):
@@ -486,7 +500,10 @@ def intake_assess(body: IntakeIn):
         docs = "\n\n".join(f"===== {r['doc_type']}: {r['filename']} =====\n"
                            + (r["extracted_text"] or "")[:8000] for r in rows)
     try:
-        return intake.assess(body.brief, body.answers, docs, body.username)
+        return intake.assess(body.brief, body.answers, docs, body.username,
+                             dates={"start_date": body.start_date,
+                                    "end_date": body.end_date,
+                                    "release_date": body.release_date})
     except Exception as e:
         logging.getLogger("intake").exception("assessment failed")
         raise HTTPException(500, f"intake failed: {e}")
@@ -639,6 +656,7 @@ class SectionIn(BaseModel):
     username: str = "system"
     regenerate: bool = True
     attachment_ids: list[int] | None = None
+    force: bool = False        # apply even if the review pushes back
 
 
 @app.get("/proposals/{proposal_id}/sections", tags=["Sections"])
@@ -656,13 +674,18 @@ def list_sections(proposal_id: int):
 @app.post("/proposals/{proposal_id}/sections/{key}/request-change", tags=["Sections"])
 def request_section_change(proposal_id: int, key: str, body: SectionIn):
     """Comment on ONE section and regenerate just that section — the rest of the
-    plan, and everything already approved elsewhere, is left alone."""
+    plan, and everything already approved elsewhere, is left alone.
+
+    The request is reviewed first. If it would damage the plan the response is
+    {"pushback": {verdict, reason, consequence, alternative}} and NOTHING was
+    changed. Resend with force=true to apply it anyway."""
     from . import proposal, sections
     if not body.feedback.strip():
         raise HTTPException(400, "feedback is required")
     out = proposal.refine_section(proposal_id, key, body.feedback, body.username,
                                   regenerate=body.regenerate,
-                                  attachment_ids=body.attachment_ids)
+                                  attachment_ids=body.attachment_ids,
+                                  force=body.force)
     if out.get("error"):
         raise HTTPException(400, out["error"])
     return out
@@ -1494,3 +1517,38 @@ def patch_subtask(subtask_id: int, body: SubtaskPatch):
 def remove_subtask(subtask_id: int):
     from . import plan_store
     return plan_store.delete_subtask(subtask_id)
+
+
+@app.delete("/threads/{thread_id}", tags=["Threads"])
+def delete_thread(thread_id: str, username: str):
+    """Delete a conversation and everything in it. Scoped to the owner."""
+    from . import memory
+    out = memory.delete_thread(thread_id, username)
+    if not out.get("deleted"):
+        raise HTTPException(404, out.get("error", "not found"))
+    return out
+
+
+@app.patch("/threads/{thread_id}", tags=["Threads"])
+def rename_thread(thread_id: str, username: str, title: str):
+    """Rename a conversation."""
+    from . import memory
+    out = memory.rename_thread(thread_id, username, title)
+    if out.get("error"):
+        raise HTTPException(404, out["error"])
+    return out
+
+
+@app.post("/intake/feasibility", tags=["Intake"])
+def intake_feasibility(body: FeasibilityIn):
+    """Does the scope fit the dates with the people available?
+
+    Runs after the blueprint and before the proposal, while the dates can still be
+    changed cheaply. Returns one of:
+      fits          — go ahead
+      need_team     — ask how many engineers are available
+      cut_or_extend — show what WOULD fit, and offer phase / extend / add people
+    """
+    from . import intake
+    return intake.feasibility(body.blueprint, body.start_date, body.end_date,
+                              body.release_date, body.team_size)

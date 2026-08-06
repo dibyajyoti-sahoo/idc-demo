@@ -89,6 +89,25 @@ def thread_messages(thread_id: str) -> list[dict]:
                 WHERE thread_id=%s ORDER BY message_id""", (thread_id,))
 
 
+def delete_thread(thread_id: str, username: str) -> dict:
+    """Remove a conversation. Messages and the rolling summary go with it via the
+    ON DELETE CASCADE on chat_message and thread_memory.
+
+    Scoped by username so nobody can delete someone else's thread by guessing an id.
+    """
+    rows = q("""DELETE FROM chat_thread WHERE thread_id=%s AND username=%s
+                RETURNING thread_id, title""", (thread_id, username))
+    if not rows:
+        return {"deleted": False, "error": "no such conversation for this user"}
+    return {"deleted": True, "thread_id": rows[0]["thread_id"], "title": rows[0]["title"]}
+
+
+def rename_thread(thread_id: str, username: str, title: str) -> dict:
+    rows = q("""UPDATE chat_thread SET title=%s WHERE thread_id=%s AND username=%s
+                RETURNING thread_id, title""", (title[:200], thread_id, username))
+    return rows[0] if rows else {"error": "no such conversation for this user"}
+
+
 SUMMARIZE_EVERY = 5  # Q&A pairs
 
 

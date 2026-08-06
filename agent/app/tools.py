@@ -6,7 +6,7 @@ from langchain_core.tools import tool
 
 from . import assignment as engine
 from . import estimator, generator
-from .db import q
+from .db import q, q1
 
 
 def _j(x) -> str:
@@ -120,6 +120,109 @@ def find_employee(name: str) -> str:
     return _j(q("""SELECT employee_id, name, designation, department, status
                    FROM employee WHERE name ILIKE %s AND delete_status = FALSE
                    LIMIT 10""", (f"%{name}%",)))
+
+
+@tool
+def employee_profile(name_or_id: str) -> str:
+    """EVERYTHING about one person, in a single call: identity, designation, department,
+    manager, experience, Active/Inactive status, current workload and free capacity,
+    the projects they are on, their open tasks, upcoming leave and their skills.
+
+    THIS is the tool for "who is X", "tell me about X", "what is X working on",
+    "is X free", "X's tasks/projects/workload/designation/status".
+
+    Accepts a name (partial is fine) or a numeric employee_id. If several people
+    match a name, it returns the list of matches instead of guessing — ask the user
+    which one they meant.
+
+    Do NOT use search_knowledge for this: that searches research notes, so it finds
+    people only by accident and misses everyone who never wrote one up.
+    """
+    key = (name_or_id or "").strip()
+    if not key:
+        return _j({"error": "give a name or an employee_id"})
+
+    if key.isdigit():
+        rows = q("""SELECT * FROM employee WHERE employee_id = %s AND delete_status = FALSE""",
+                 (int(key),))
+    else:
+        rows = q("""SELECT * FROM employee
+                    WHERE name ILIKE %s AND delete_status = FALSE
+                    ORDER BY CASE WHEN lower(name) = lower(%s) THEN 0 ELSE 1 END, name
+                    LIMIT 10""", (f"%{key}%", key))
+
+    if not rows:
+        return _j({"found": False, "searched_for": key,
+                   "hint": "no active employee matches that name — they may be soft-deleted; "
+                           "try find_employee or check the spelling"})
+    if len(rows) > 1:
+        exact = [r for r in rows if r["name"].lower() == key.lower()]
+        if len(exact) != 1:
+            return _j({"multiple_matches": [
+                {"employee_id": r["employee_id"], "name": r["name"],
+                 "designation": r["designation"], "department": r["department"],
+                 "status": r["status"]} for r in rows],
+                "hint": "ask the user which one they mean, then call again with the employee_id"})
+        rows = exact
+
+    e = rows[0]
+    eid = e["employee_id"]
+
+    load = q1("""SELECT COALESCE(SUM(allocation_pct),0) AS allocated
+                 FROM assignment WHERE employee_id=%s AND current_status='Active'
+                   AND delete_status = FALSE
+                   AND (released_date IS NULL OR released_date >= CURRENT_DATE)""", (eid,))
+    allocated = int((load or {}).get("allocated") or 0)
+
+    projects = q("""SELECT p.project_id, p.project_name, p.status, a.role,
+                           a.allocation_pct, a.assigned_date
+                    FROM assignment a JOIN project p ON p.project_id = a.project_id
+                    WHERE a.employee_id=%s AND a.current_status='Active'
+                      AND a.delete_status = FALSE AND p.delete_status = FALSE
+                    ORDER BY a.allocation_pct DESC""", (eid,))
+
+    tasks = q("""SELECT task_id, task_name, status, priority, planned_end, estimated_days,
+                        project_id
+                 FROM task
+                 WHERE assigned_employee_id=%s AND status <> 'Done' AND delete_status = FALSE
+                 ORDER BY planned_end NULLS LAST LIMIT 15""", (eid,))
+    counts = q1("""SELECT count(*) FILTER (WHERE status <> 'Done') AS open,
+                          count(*) FILTER (WHERE status = 'Done')  AS done,
+                          count(*) FILTER (WHERE status <> 'Done'
+                                       AND planned_end < CURRENT_DATE) AS overdue
+                   FROM task WHERE assigned_employee_id=%s AND delete_status = FALSE""", (eid,))
+
+    leave = q("""SELECT from_date, to_date, leave_type FROM leave_holiday
+                 WHERE employee_id=%s AND to_date >= CURRENT_DATE
+                 ORDER BY from_date LIMIT 5""", (eid,))
+
+    skills = q("""SELECT s.name, es.proficiency FROM employee_skill es
+                  JOIN skill s ON s.skill_id = es.skill_id
+                  WHERE es.employee_id=%s ORDER BY es.proficiency DESC LIMIT 15""", (eid,))
+
+    manager = q1("SELECT name FROM employee WHERE employee_id=%s", (e.get("manager_id"),)) \
+        if e.get("manager_id") else None
+
+    return _j({
+        "found": True,
+        "employee": {
+            "employee_id": eid, "name": e["name"], "email": e.get("email"),
+            "designation": e.get("designation"), "department": e.get("department"),
+            "status": e.get("status"),
+            "experience_years": float(e.get("experience_years") or 0),
+            "joining_date": str(e.get("joining_date") or ""),
+            "manager": (manager or {}).get("name"),
+        },
+        "workload": {"allocated_pct": allocated, "free_pct": max(0, 100 - allocated),
+                     "on_leave_soon": bool(leave)},
+        "projects": projects,
+        "tasks": {"open": (counts or {}).get("open", 0),
+                  "done": (counts or {}).get("done", 0),
+                  "overdue": (counts or {}).get("overdue", 0),
+                  "next": tasks},
+        "upcoming_leave": leave,
+        "skills": skills,
+    })
 
 
 @tool
@@ -608,7 +711,8 @@ def create_delivery_plan(prompt: str, client_name: str = "", auto_assign: bool =
 
 ALL_TOOLS = [workspace_overview, list_projects, list_project_tasks, generate_project,
              estimate_task_time, recommend_assignees, assign_task, employee_capacity,
-             unassigned_tasks, find_employee, update_record, soft_delete_record,
+             unassigned_tasks, find_employee, employee_profile,
+             update_record, soft_delete_record,
              search_knowledge, search_similar_work, who_knows_about,
              bulk_assign_tasks, bulk_update_tasks, log_research, recompute_velocity,
              propose_project, refine_proposal, approve_proposal, reject_proposal,

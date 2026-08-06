@@ -318,6 +318,19 @@ tbody tr:last-child td{border-bottom:none}
 .help-pop td{padding:3px 6px;vertical-align:top;border:0}
 .help-pop .sec-t{margin:11px 0 4px}
 .ms-sub{font-size:9.5px;color:var(--text-3);margin-top:1px}
+/* the plan objecting to a change request */
+.pb{border:1px solid var(--warning);background:var(--warning-soft);border-radius:11px;padding:11px 12px}
+.pb.bad{border-color:var(--danger);background:var(--danger-soft)}
+.pb b{color:var(--text)}
+
+/* feasibility: pick one of three ways out */
+.fe-choices{display:grid;gap:8px;margin-bottom:4px}
+.fe-c{display:block;width:100%;text-align:left;border:1px solid var(--border);border-radius:11px;
+  padding:11px 13px;background:var(--surface);cursor:pointer;font:inherit;transition:all 130ms}
+.fe-c:hover{border-color:var(--primary);background:var(--primary-soft)}
+.fe-c>b{display:block;font-size:12.5px;margin-bottom:3px}
+.fe-c>span{display:block;font-size:11.5px;line-height:1.55;color:var(--text-2)}
+
 /* subtask checklist */
 .sub-row{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12.5px;
   border-bottom:1px solid var(--border);cursor:pointer}
@@ -2325,6 +2338,8 @@ async function uploadDocs(files){
 }
 
 /* ---- requirement intake: the AI asks before planning ---- */
+const DATE_LBL = {start_date:'Start date', end_date:'Deadline', release_date:'Release date'};
+
 async function runIntake(prompt, form, autoAssign, answers){
   answers = answers || {};
   openModal(`<h2>Checking the brief…</h2>
@@ -2335,7 +2350,9 @@ async function runIntake(prompt, form, autoAssign, answers){
     const r = await fetch(`${AGENT}/intake/assess`, {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({brief: prompt + (Object.keys(answers).length
              ? '\n\n' + Object.entries(answers).map(([k,v])=>`${k}: ${v}`).join('\n') : ''),
-             answers, document_ids: PLAN_DOCS.map(d=>d.document_id), username: user()})});
+             answers, document_ids: PLAN_DOCS.map(d=>d.document_id), username: user(),
+             start_date: form.start_date || null, end_date: form.end_date || null,
+             release_date: form.release_date || null})});
     if(!r.ok) throw new Error('intake failed');
     a = await r.json();
   }catch(e){ return runBlueprintCheck(prompt, form, autoAssign, answers); }   // never block on intake
@@ -2357,8 +2374,16 @@ async function runIntake(prompt, form, autoAssign, answers){
         <div class="card card-pad" style="margin-bottom:10px" data-q="${q.id}">
           <div style="font-size:13px;font-weight:600;margin-bottom:3px">${q.question}</div>
           ${q.why?`<div class="dim" style="font-size:11px;margin-bottom:8px">${q.why}</div>`:''}
-          ${q.kind==='date'
-            ? `<input class="inp iq" type="date" data-q="${q.id}">`
+          ${q.kind==='daterange'
+            ? `<div class="row" style="gap:10px;flex-wrap:wrap">${
+                (q.fields||['end_date','release_date']).map(f=>`
+                  <label class="f" style="min-width:170px">${DATE_LBL[f]||f}
+                    <input class="inp iq-date" type="date" data-f="${f}"></label>`).join('')}
+               </div>`
+            : q.kind==='date'
+            ? `<label class="f" style="max-width:210px">${DATE_LBL[(q.fields||[])[0]]||'Date'}
+                 <input class="inp iq-date" type="date" data-f="${(q.fields||['start_date'])[0]}"
+                        data-q="${q.id}"></label>`
             : (q.options||[]).length
               ? `<div class="wrap iq-opts" data-q="${q.id}" data-multi="${q.kind==='multi'}">
                    ${q.options.map(o=>`<button type="button" class="chip" style="cursor:pointer;border:1px solid var(--border)">${o}</button>`).join('')}
@@ -2392,6 +2417,9 @@ async function runIntake(prompt, form, autoAssign, answers){
   window.generatePlanSkip = ()=> generatePlan(prompt, form, autoAssign, answers);
   $('#iq-go').onclick = ()=>{
     $$('.iq').forEach(i=>{ if(i.value.trim()) answers[i.dataset.q] = i.value.trim(); });
+    // a date answer belongs on the form — that is what the planner and the
+    // feasibility check read, and it stops the next round asking for it again
+    $$('.iq-date').forEach(i=>{ if(i.value) form[i.dataset.f] = i.value; });
     runIntake(prompt, form, autoAssign, answers);     // re-check with the new answers
   };
 }
@@ -2415,12 +2443,12 @@ async function runBlueprintCheck(prompt, form, autoAssign, answers){
         document_ids: PLAN_DOCS.map(d=>d.document_id), username: user()})});
     if(!r.ok) throw new Error('blueprint failed');
     bp = await r.json();
-  }catch(e){ return generatePlan(prompt, form, autoAssign, answers, null); }
+  }catch(e){ return runFeasibility(prompt, form, autoAssign, answers, null); }
 
   const opens = bp.open_questions || [];
   const assumed = (bp.tech_stack||{}).assumed || [];
   if(!opens.length && !assumed.length)
-    return generatePlan(prompt, form, autoAssign, answers, bp);
+    return runFeasibility(prompt, form, autoAssign, answers, bp);
 
   const st = bp.tech_stack || {};
   const stackChips = ['frontend','backend','database','cloud','authentication','devops','ai']
@@ -2484,8 +2512,125 @@ async function runBlueprintCheck(prompt, form, autoAssign, answers){
     }
     return out;
   };
-  $('#bq-go').onclick   = () => generatePlan(prompt, form, autoAssign, collect(true),  bp);
-  $('#bq-skip').onclick = () => generatePlan(prompt, form, autoAssign, collect(false), bp);
+  $('#bq-go').onclick   = () => runFeasibility(prompt, form, autoAssign, collect(true),  bp);
+  $('#bq-skip').onclick = () => runFeasibility(prompt, form, autoAssign, collect(false), bp);
+}
+
+/* =======================================================================
+   Can this actually be built by then?
+
+   Runs after the blueprint (so the features are known) and before the proposal
+   (so the dates can still change cheaply). Three outcomes:
+
+     fits          → straight through, nobody is asked anything
+     need_team     → "how many engineers can you put on this?"
+     cut_or_extend → show what WOULD fit by that date, and offer to phase the
+                     rest, move the date, or add people
+
+   The point is to have this conversation while it costs one API call, not after
+   a full plan has been generated against a date that was never achievable.
+   ======================================================================= */
+async function runFeasibility(prompt, form, autoAssign, answers, bp, teamSize){
+  answers = answers || {};
+  if(!bp || !(form.end_date || form.release_date))
+    return generatePlan(prompt, form, autoAssign, answers, bp);   // nothing to check against
+
+  let f;
+  try{
+    f = await ag('/intake/feasibility', 'POST', {
+      blueprint: bp, start_date: form.start_date || null,
+      end_date: form.end_date || null, release_date: form.release_date || null,
+      team_size: teamSize || 0});
+  }catch(e){ return generatePlan(prompt, form, autoAssign, answers, bp); }  // never block
+
+  if(f.verdict === 'fits') return generatePlan(prompt, form, autoAssign, answers, bp);
+
+  const by = fmtDate(form.release_date || form.end_date);
+  $('#modal').style.maxWidth = 'min(720px, 94vw)';
+
+  if(f.verdict === 'need_team'){
+    const opts = [...new Set([2, 4, 6, f.people_needed, f.people_needed + 2])]
+      .filter(n => n > 0).sort((a,b)=>a-b);
+    openModal(`
+      <h2>How many engineers can you put on this?</h2>
+      <div class="dim" style="font-size:12.5px;margin:-8px 0 14px">
+        ${f.features} features works out at roughly <b>${f.person_days_needed} person-days</b>.
+        There are <b>${f.working_days} working days</b> between the start and ${by}.</div>
+      <div class="wrap" id="fe-opts" style="gap:7px;margin-bottom:12px">
+        ${opts.map(n=>`<button type="button" class="chip" data-n="${n}"
+          style="cursor:pointer;border:1px solid var(--border);padding:7px 13px">${n} engineers${
+          n === f.people_needed ? ' · suggested' : ''}</button>`).join('')}
+      </div>
+      <label class="f" style="max-width:200px">Or type a number
+        <input class="inp" id="fe-n" type="number" min="1" max="60" value="${f.people_needed}"></label>
+      <div class="modal-foot">
+        <button class="btn ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn ghost" id="fe-skip">Let AI decide</button>
+        <button class="btn" id="fe-go">Continue →</button>
+      </div>`);
+    return wireTeamPick(prompt, form, autoAssign, answers, bp);
+  }
+
+  // ---- does not fit, even with the people offered ----
+  const o = f.options || {};
+  openModal(`
+    <h2>⚠️ That date doesn't fit this scope</h2>
+    <div class="dim" style="font-size:12.5px;margin:-8px 0 14px">${txt(f.reason)}</div>
+    <div class="card card-pad" style="margin-bottom:12px">
+      <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+        <div class="kpi"><div class="val">${f.features}</div><div class="lbl">Features</div></div>
+        <div class="kpi"><div class="val">${f.person_days_needed}d</div><div class="lbl">Work needed</div></div>
+        <div class="kpi"><div class="val">${f.capacity}d</div><div class="lbl">Capacity by ${by}</div></div>
+        <div class="kpi"><div class="val" style="color:var(--danger)">${f.shortfall_person_days}d</div>
+          <div class="lbl">Short by</div></div>
+      </div>
+    </div>
+    <div class="sec-t">Pick one</div>
+    <div class="fe-choices">
+      <button type="button" class="fe-c" data-do="phase">
+        <b>Deliver what fits, phase the rest</b>
+        <span>${txt(o.phase_it||'')}</span></button>
+      <button type="button" class="fe-c" data-do="extend">
+        <b>Move the date</b>
+        <span>${txt(o.extend||'')}</span></button>
+      <button type="button" class="fe-c" data-do="people">
+        <b>Add people</b>
+        <span>${txt(o.add_people||'')}</span></button>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn ghost" id="fe-anyway">Plan it anyway</button>
+    </div>`);
+
+  $$('.fe-c').forEach(b => b.onclick = ()=>{
+    const what = b.dataset.do;
+    if(what === 'phase'){
+      answers['scope'] = (answers['scope']||'') +
+        ` Deliver about ${f.fits_features} of ${f.features} features by ${by}; ` +
+        `plan the remainder as a second phase.`;
+      answers['_phase_1_features'] = f.fits_features;
+      return generatePlan(prompt, form, autoAssign, answers, bp);
+    }
+    if(what === 'people'){
+      answers['team'] = (answers['team']||'') + ` About ${f.people_needed} engineers available.`;
+      return generatePlan(prompt, form, autoAssign, answers, bp);
+    }
+    // move the date — reopen the form with everything else kept
+    closeModal();
+    toast('Adjust the deadline and run it again', 'ok');
+    aiPlanner({...form, _docs: PLAN_DOCS, prompt});
+  });
+  $('#fe-anyway').onclick = ()=> generatePlan(prompt, form, autoAssign, answers, bp);
+}
+
+function wireTeamPick(prompt, form, autoAssign, answers, bp){
+  const n = $('#fe-n');
+  $$('#fe-opts button').forEach(b => b.onclick = ()=>{
+    $$('#fe-opts button').forEach(x=>x.classList.remove('violet'));
+    b.classList.add('violet'); n.value = b.dataset.n;
+  });
+  $('#fe-go').onclick   = ()=> runFeasibility(prompt, form, autoAssign, answers, bp, +n.value || 0);
+  $('#fe-skip').onclick = ()=> generatePlan(prompt, form, autoAssign, answers, bp);
 }
 
 async function generatePlan(prompt, form, autoAssign, answers, blueprint){
@@ -4288,6 +4433,8 @@ function openChange(key, prefill){
     </div>
     <div id="cp-files" class="wrap" style="margin-top:6px"></div>
 
+    <div id="cp-pushback" style="display:none;margin-top:10px"></div>
+
     <button class="btn" id="cp-send" style="width:100%;margin-top:10px"
             onclick="submitChange('${key}')">Submit request</button>
     <div class="dim" style="font-size:10.5px;margin-top:6px;text-align:center">
@@ -4307,7 +4454,10 @@ function openChange(key, prefill){
         </div>`).join('')}
     </div>`;
   $('#cp-file').onchange = e => uploadChangeFiles(e.target.files);
-  $('#cp-fb').oninput = e => { CP_DRAFTS[key] = e.target.value; };
+  $('#cp-fb').oninput = e => { CP_DRAFTS[key] = e.target.value;
+    const pb = $('#cp-pushback');
+    if(pb && pb.style.display !== 'none') dismissPushback();  // they are rewording it
+  };
   $('#cp-fb').focus();
 }
 
@@ -4338,17 +4488,22 @@ async function uploadChangeFiles(files){
   }
 }
 
-async function submitChange(key){
+async function submitChange(key, force){
   const fb = ($('#cp-fb').value||'').trim();
   if(!fb){ $('#cp-fb').focus(); return; }
   const btn = $('#cp-send');
-  btn.disabled = true; btn.textContent = 'Regenerating this section…';
+  btn.disabled = true; btn.textContent = force ? 'Applying…' : 'Regenerating this section…';
   try{
     const r = await fetch(`${AGENT}/proposals/${prop_id_for_changes}/sections/${key}/request-change`,
       {method:'POST', headers:{'Content-Type':'application/json'},
-       body: JSON.stringify({feedback: fb, username: user(), attachment_ids: CP_FILES})});
+       body: JSON.stringify({feedback: fb, username: user(), attachment_ids: CP_FILES,
+                             force: !!force})});
     if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || 'could not regenerate');
     const out = await r.json();
+
+    // The plan argued back. Nothing was changed — show why, and let them insist.
+    if(out.pushback) return showPushback(key, fb, out.pushback);
+
     delete CP_DRAFTS[key];
     closeChange();
     const full = await (await fetch(`${AGENT}/proposals/${prop_id_for_changes}`)).json();
@@ -4360,6 +4515,45 @@ async function submitChange(key){
     btn.disabled = false; btn.textContent = 'Submit request';
     alert('Could not regenerate that section: ' + err.message);
   }
+}
+
+/* The plan is advisory, not in charge. It gets to object once — in a sentence —
+   and then does what it was told. Nothing has been changed at this point. */
+function showPushback(key, feedback, p){
+  const host = $('#cp-pushback');
+  const btn = $('#cp-send');
+  if(btn){ btn.disabled = false; btn.textContent = 'Submit request'; }
+  if(!host) return;
+  const harmful = p.verdict === 'harmful';
+  host.style.display = 'block';
+  host.innerHTML = `
+    <div class="pb ${harmful?'bad':''}">
+      <div class="row" style="gap:7px;align-items:flex-start">
+        <span style="flex:none;font-size:14px">${harmful?'⛔':'⚠️'}</span>
+        <div style="min-width:0">
+          <b style="font-size:12.5px">${harmful
+            ? "I don't think you should do this"
+            : "Worth a second look"}</b>
+          <div style="font-size:12px;line-height:1.55;margin-top:3px">${txt(p.reason)}</div>
+          ${p.consequence?`<div class="dim" style="font-size:11.5px;margin-top:5px">
+            <b>What it costs:</b> ${txt(p.consequence)}</div>`:''}
+          ${p.alternative?`<div class="dim" style="font-size:11.5px;margin-top:3px">
+            <b>Instead:</b> ${txt(p.alternative)}</div>`:''}
+        </div>
+      </div>
+      <div class="row" style="gap:6px;margin-top:9px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" class="btn ghost sm" onclick="dismissPushback()">Let me rewrite it</button>
+        <button type="button" class="btn sm" onclick="submitChange('${key}', true)">Do it anyway</button>
+      </div>
+      <div class="dim" style="font-size:10.5px;margin-top:7px">Nothing has been changed yet.</div>
+    </div>`;
+  host.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+function dismissPushback(){
+  const host = $('#cp-pushback');
+  if(host){ host.style.display = 'none'; host.innerHTML = ''; }
+  const fb = $('#cp-fb'); if(fb) fb.focus();
 }
 
 async function approveSection(key){
@@ -6405,16 +6599,26 @@ if(token()){
 .ai-head .st i{width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block}
 .ai-head .acts{margin-left:auto;display:flex;gap:2px}
 .ai-body{flex:1;display:flex;min-height:0}
-.ai-side{width:172px;flex:none;border-right:1px solid var(--border);overflow-y:auto;padding:10px;display:none}
+.ai-side{width:172px;flex:none;border-right:1px solid var(--border);min-height:0;
+  overflow-y:auto;overscroll-behavior:contain;padding:10px;display:none}
 .ai-shell.full .ai-side{display:block}
 .ai-side .h{font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-3);padding:8px 8px 5px}
 .ai-side .th{padding:6px 9px;border-radius:8px;font-size:11.5px;cursor:pointer;margin-bottom:2px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ai-side .th:hover{background:var(--surface-2)}
 .ai-side .th.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
-.ai-main{flex:1;display:flex;flex-direction:column;min-width:0}
-.ai-msgs{flex:1;overflow-y:auto;padding:13px;display:flex;flex-direction:column;gap:11px;background:var(--bg)}
-.ai-art{width:320px;flex:none;border-left:1px solid var(--border);overflow-y:auto;padding:14px;display:none;background:var(--surface)}
+.ai-side .th{display:flex;align-items:center;gap:6px}
+.ai-side .th-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-side .th-x{flex:none;opacity:0;font-size:11px;color:var(--text-3);padding:0 2px;
+  border-radius:4px;transition:all 120ms}
+.ai-side .th:hover .th-x{opacity:1}
+.ai-side .th-x:hover{color:var(--danger);background:var(--danger-soft)}
+
+.ai-main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.ai-msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:13px;display:flex;flex-direction:column;gap:11px;background:var(--bg)}
+.ai-art{width:320px;flex:none;border-left:1px solid var(--border);min-height:0;
+  overflow-y:auto;overscroll-behavior:contain;padding:14px;display:none;background:var(--surface)}
 .ai-shell.full .ai-art.show{display:block}
 .m{max-width:86%;font-size:12.5px;line-height:1.55;animation:fade .25s ease}
 .m.u{align-self:flex-end;background:linear-gradient(135deg,#5B5CEB,#6D5CF5);color:#fff;padding:8px 12px;
@@ -6561,17 +6765,76 @@ $('#ai-hist').onclick = async ()=>{
     const list = await (await fetch(`${AGENT}/threads?username=${encodeURIComponent(user())}`)).json();
     const cur = localStorage.getItem('idc_thread');
     side.innerHTML = '<div class="h">Conversations</div>' + (list.length ? list.map(t=>
-      `<div class="th ${t.thread_id===cur?'on':''}" data-id="${t.thread_id}" title="${t.title||''}">${t.title||'Untitled'}</div>`).join('')
+      `<div class="th ${t.thread_id===cur?'on':''}" data-id="${t.thread_id}"
+            title="${(t.title||'').replace(/"/g,'&quot;')}">
+        <span class="th-t">${t.title||'Untitled'}</span>
+        <span class="th-x" title="Delete this conversation">✕</span>
+      </div>`).join('')
       : '<div class="dim" style="font-size:11.5px;padding:8px">No conversations yet</div>');
-    side.querySelectorAll('.th').forEach(el=> el.onclick = async ()=>{
-      localStorage.setItem('idc_thread', el.dataset.id);
-      const msgs = await (await fetch(`${AGENT}/threads/${el.dataset.id}/messages`)).json();
-      $('#ai-msgs').innerHTML = '';
-      msgs.forEach(m => m.role==='user' ? aiUser(m.content) : aiBot(m.content, (m.meta||{}).tools, (m.meta||{}).debug));
-      $('#ai-hist').click();
+
+    side.querySelectorAll('.th').forEach(el=>{
+      el.onclick = e => {
+        if(e.target.classList.contains('th-x')) return;   // the ✕ has its own job
+        openThread(el.dataset.id, side);
+      };
+      const x = el.querySelector('.th-x');
+      if(x) x.onclick = e => { e.stopPropagation(); deleteThread(el.dataset.id, el); };
     });
-  }catch(e){ side.innerHTML = '<div class="dim" style="padding:8px;font-size:11.5px">Could not load</div>'; }
+  }catch(e){
+    side.innerHTML = '<div class="h">Conversations</div>'
+      + `<div class="dim" style="padding:8px;font-size:11.5px">Could not load — ${txt(e.message||e)}</div>`;
+  }
 };
+
+async function deleteThread(id, el){
+  const name = (el.querySelector('.th-t')||{}).textContent || 'this conversation';
+  if(!confirm(`Delete "${name}"?\n\nThe messages go with it. This cannot be undone.`)) return;
+  try{
+    await ag(`/threads/${id}?username=${encodeURIComponent(user())}`, 'DELETE');
+    el.remove();
+    toast('Conversation deleted', 'ok');
+    // if it was the one on screen, start fresh rather than showing orphaned messages
+    if(localStorage.getItem('idc_thread') === id){
+      localStorage.removeItem('idc_thread');
+      $('#ai-msgs').innerHTML = ''; aiGreet(); aiSuggest();
+    }
+    if(!document.querySelectorAll('#ai-threads .th').length){
+      $('#ai-threads').innerHTML = '<div class="h">Conversations</div>'
+        + '<div class="dim" style="font-size:11.5px;padding:8px">No conversations yet</div>';
+    }
+  }catch(e){ toast(e.message, 'err'); }
+}
+
+/* Load one conversation into the message pane.
+   This used to end by re-clicking the history button, which tore down the very
+   list you had just clicked and rebuilt it from scratch. And nothing checked the
+   response: one bad payload emptied #ai-msgs and left it empty, which looked
+   exactly like "clicking does nothing". */
+async function openThread(id, side){
+  const box = $('#ai-msgs');
+  box.innerHTML = '<div class="sk" style="height:80px"></div>';
+  try{
+    const msgs = await ag(`/threads/${id}/messages`);
+    if(!Array.isArray(msgs)) throw new Error('unexpected response from the agent');
+    localStorage.setItem('idc_thread', id);
+    box.innerHTML = '';
+    if(!msgs.length){
+      aiBot('_This conversation has no messages saved._');
+    } else {
+      msgs.forEach(m => m.role === 'user'
+        ? aiUser(m.content)
+        : aiBot(m.content, (m.meta||{}).tools, (m.meta||{}).debug));
+    }
+    // highlight in place rather than rebuilding the list
+    (side || document).querySelectorAll('.th').forEach(t =>
+      t.classList.toggle('on', t.dataset.id === id));
+    box.scrollTop = box.scrollHeight;
+    aiSuggest();
+  }catch(e){
+    box.innerHTML = '';
+    aiBot(`**Could not open that conversation.**\n\n${txt(e.message || e)}`);
+  }
+}
 
 function aiGreet(){
   aiBot(`Hi ${(S.me?.full_name||user()).split(' ')[0]} 👋 I'm your workspace copilot. I can:\n\n**Plan** — generate projects with tasks & estimates\n**Staff** — recommend assignees with capacity + work-life guardrails\n**Analyse** — answer any data question with SQL\n**Recall** — search research logs and past work\n\nWhat would you like to do?`);
@@ -6873,22 +7136,16 @@ function looksLikeNewProject(msg){
    wizard step or a one-line question it is noise, and the literal string carried
    no context anyway — so it now quotes the message it was clicked on. */
 function botActions(text){
+  // "Create task from this" and "Suggest assignee" re-sent the whole reply back as a
+  // prompt — a second full agent run to act on text the agent had just written. They
+  // cost tokens, rarely produced what anyone wanted, and cluttered every answer.
+  // Copy is the only one that earned its place.
   const t = (text||'').trim();
-  const isQuestion = /\?\s*$/.test(t);
-  const isShort    = t.length < 140;
-  const inWizard   = typeof WIZ !== 'undefined' && WIZ !== null;
-  // nothing to copy or act on when the assistant is simply asking you something
-  if(inWizard || isQuestion) return '';
-
-  const copy = `<button onclick="navigator.clipboard.writeText(this.closest('.m').innerText);toast('Copied','ok')">⧉ Copy</button>`;
-  if(isShort) return `<div class="acts-row">${copy}</div>`;
-
-  const quoted = t.slice(0, 400).replace(/'/g, "\\'").replace(/\n/g, ' ');
-  return `<div class="acts-row">
-      <button onclick="aiSend('Create a task from this: ${quoted}')">＋ Create task</button>
-      <button onclick="aiSend('Who should work on this? ${quoted}')">👤 Suggest assignee</button>
-      ${copy}
-    </div>`;
+  const inWizard = typeof WIZ !== 'undefined' && WIZ !== null;
+  if(inWizard || /\?\s*$/.test(t) || t.length < 40) return '';
+  return `<div class="acts-row"><button
+    onclick="navigator.clipboard.writeText(this.closest('.m').innerText);toast('Copied','ok')"
+    >⧉ Copy</button></div>`;
 }
 
 function aiBot(text, tools, debug, followups){
@@ -6933,15 +7190,32 @@ async function aiSend(text){
   $('#ai-msgs').appendChild(think); $('#ai-msgs').scrollTop = 1e9;
   $('#ai-send').disabled = true; $('#ai-status').textContent = 'working…';
 
+  // A stream that opens and then goes quiet used to spin "thinking…" for ever:
+  // the reader just waits, so neither the success path nor the catch ever ran.
+  // Abort if nothing arrives, and say what actually happened.
+  const ctl = new AbortController();
+  let lastEvent = Date.now(), stalled = false;
+  const STALL_MS = 90000;              // agent runs are slow; 90s of pure silence is not
+  const watchdog = setInterval(()=>{
+    if(Date.now() - lastEvent > STALL_MS){ stalled = true; ctl.abort(); }
+  }, 5000);
+
   try{
-    const r = await fetch(`${AGENT}/chat/stream`, {method:'POST', headers:{'Content-Type':'application/json'},
+    const r = await fetch(`${AGENT}/chat/stream`, {method:'POST', signal: ctl.signal,
+      headers:{'Content-Type':'application/json'},
       body: JSON.stringify({message:text, thread_id:localStorage.getItem('idc_thread')||null,
                             username:user(), debug:true})});
-    if(!r.ok || !r.body) throw new Error('stream');
+    if(!r.ok){
+      const detail = await r.text().catch(()=>'');
+      throw new Error(`the agent returned ${r.status} ${r.statusText}`
+        + (detail ? ' — ' + detail.slice(0,200) : ''));
+    }
+    if(!r.body) throw new Error('the browser got no response body');
     const rd = r.body.getReader(), dec = new TextDecoder();
     let buf='', final=null;
     while(true){
       const {done, value} = await rd.read(); if(done) break;
+      lastEvent = Date.now();
       buf += dec.decode(value,{stream:true});
       const parts = buf.split('\n\n'); buf = parts.pop();
       for(const p of parts){
@@ -6970,8 +7244,16 @@ async function aiSend(text){
       || (looksLikeNewProject(text) ? {type:'open_form', form:'ai_delivery_plan'} : null), text);
   }catch(e){
     think.remove();
-    aiBot("Sorry, I couldn't process that just now. Please try again in a moment. 🙏");
+    const why = stalled
+      ? `The agent accepted the question but sent nothing back for ${STALL_MS/1000}s, so I stopped waiting.`
+      : (e.name === 'AbortError' ? 'The request was cancelled.' : txt(e.message || e));
+    aiBot(`**I couldn't answer that.**\n\n${why}\n\n`
+        + `Worth checking:\n`
+        + `- \`docker logs idc_poc_agent --tail 50\` — the agent logs the full traceback\n`
+        + `- \`OPENAI_API_KEY\` is set in \`agent/.env\` (a missing key retries silently for a long time)\n`
+        + `- \`curl -s localhost:18001/debug/langfuse\` — if tracing is on but Langfuse is down, every call waits on it`);
   }finally{
+    clearInterval(watchdog);
     $('#ai-send').disabled = false; $('#ai-status').textContent = '4 agents ready';
   }
 }

@@ -872,12 +872,17 @@ def _save(proposal_id: int, data: dict) -> None:
 
 
 def refine_section(proposal_id: int, key: str, feedback: str, username: str = "system",
-                   regenerate: bool = True, attachment_ids: list[int] | None = None) -> dict:
+                   regenerate: bool = True, attachment_ids: list[int] | None = None,
+                   force: bool = False) -> dict:
     """Comment on ONE section and rebuild just that section.
 
     The rest of the plan is untouched, so approving Tasks and then fixing the
     Timeline does not throw the task work away — and it costs one focused LLM call
     instead of regenerating the whole proposal.
+
+    Requests are reviewed before they are applied. If the change would damage the
+    plan, nothing is regenerated and the reason comes back instead — the caller can
+    resend with force=True to have it done anyway. Advisory, not in charge.
     """
     from . import sections, usage
     p = get(proposal_id)
@@ -892,6 +897,16 @@ def refine_section(proposal_id: int, key: str, feedback: str, username: str = "s
         return {"error": f"this plan has no '{key}' section"}
 
     meter = usage.Tracker(OPENAI_MODEL)
+
+    # Argue once, briefly, before doing something that would hurt the plan.
+    if regenerate and not force:
+        review = sections.review_change(data, key, feedback, username, meter)
+        if review.get("verdict") in ("risky", "harmful"):
+            log.info("proposal %s section %s: pushed back (%s) on %r",
+                     proposal_id, key, review["verdict"], feedback[:80])
+            return {"pushback": review, "section": key, "feedback": feedback,
+                    "usage": meter.snapshot() if hasattr(meter, "snapshot") else None}
+
     result = {}
     if regenerate:
         try:
